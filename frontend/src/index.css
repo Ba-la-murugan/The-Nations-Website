@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-bg-primary: #000000;
+    --color-bg-secondary: #0a0a0c;
+    --color-bg-card: #111114;
+    --color-accent-cyan: #00e0ff;
+    --color-accent-red: #ed0909;
+    --color-text-muted: #bfbfbf;
+  }
+
+  body {
+    background-color: #000000;
+    color: #ffffff;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  }
+}
+
+/* Cyber Glows and custom aesthetic */
+.glow-cyan-hover:hover {
+  box-shadow: 0 0 25px rgba(0, 224, 255, 0.45);
+  border-color: rgba(0, 224, 255, 0.8);
+}
+
+.glow-red-hover:hover {
+  box-shadow: 0 0 25px rgba(237, 9, 9, 0.45);
+  border-color: rgba(237, 9, 9, 0.8);
+}
+
+/* Custom button hover animation mimicking Wix SVG morph */
+.group:hover .arrow-icon-translate {
+  transform: translate(4px, -4px);
+}
+
+/* Smooth custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
