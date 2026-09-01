@@ -1,5 +1,5 @@
 import { serve } from '@hono/node-server'
-import { app } from './app.ts'
+import { createApp } from './app.ts'
 import { createPool } from './db.ts'
 import { startJob } from './job.ts'
 import { migrate } from './migrations.ts'
@@ -16,6 +16,7 @@ try {
 
   startJob(pool)
 
+  const app = createApp(pool)
   const port = Number(process.env.PORT ?? 8787)
   const hostname = process.env.HOST ?? '0.0.0.0'
 
