@@ -167,7 +167,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               );
             })}
 
-            {/* Quick Community Discord Card */}
+            {/* Community HQ Card with Discord & Band Buttons */}
             <div className="rounded-2xl bg-gradient-to-br from-zinc-900 via-indigo-950/40 to-zinc-900 border border-indigo-500/40 p-7 flex flex-col justify-between h-full">
               <div>
                 <div className="flex items-center justify-between mb-5">
@@ -184,17 +184,37 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 </h4>
 
                 <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed min-h-[44px]">
-                  Join 1,000+ active Clashers in our official communication channels online 24/7.
+                  Join 1,000+ active Clashers across our official BAND community and Discord server online 24/7.
                 </p>
               </div>
 
-              <div className="mt-6 pt-4 border-t border-zinc-800/80">
+              <div className="mt-6 pt-4 border-t border-zinc-800/80 space-y-2.5">
+                {/* Band Button Styled matching farmxfamily */}
+                <a
+                  href="https://band.us/n/a7a8b3E6ico8g"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full inline-flex items-center justify-center gap-2.5 py-3 rounded-xl bg-[#00c73c] hover:bg-[#00b336] text-white font-semibold text-xs sm:text-sm tracking-wide transition-all shadow-[0_0_15px_rgba(0,199,60,0.35)] hover:shadow-[0_0_25px_rgba(0,199,60,0.6)]"
+                >
+                  <div className="w-[18px] h-[18px] rounded-[4px] bg-white flex items-center justify-center p-0.5 shadow-sm">
+                    <svg viewBox="0 0 48 48" className="w-full h-full">
+                      <path
+                        fill="#00C73C"
+                        d="M24 4C12.95 4 4 12.95 4 24s8.95 20 20 20 20-8.95 20-20S35.05 4 24 4zm4.2 26.8c-1.3 1.3-3.1 2-5 2H16c-.6 0-1-.4-1-1V16.2c0-.6.4-1 1-1h7.2c1.9 0 3.7.7 5 2 1.3 1.3 2 3.1 2 5 0 1.4-.4 2.7-1.1 3.8.7 1.1 1.1 2.4 1.1 3.8 0 1.9-.7 3.7-2 5zM22.2 20H19v-2.8h3.2c1 0 1.8.8 1.8 1.8s-.8 1.8-1.8 1.8zm1 8H19v-3.5h4.2c1.1 0 2 .9 2 2s-.9 1.5-2 1.5z"
+                      />
+                    </svg>
+                  </div>
+                  <span>Join our BAND</span>
+                </a>
+
+                {/* Discord Button */}
                 <a
                   href="https://discord.gg/DwaMjnR8Jg"
                   target="_blank"
-                  rel="noreferrer noopener"
+                  rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-extrabold text-xs sm:text-sm tracking-wide transition-all shadow-[0_0_20px_rgba(88,101,242,0.4)]"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-semibold text-xs sm:text-sm tracking-wide transition-all shadow-[0_0_15px_rgba(88,101,242,0.35)]"
                 >
                   <span>Connect on Discord</span>
                   <ArrowRight className="w-4 h-4" />

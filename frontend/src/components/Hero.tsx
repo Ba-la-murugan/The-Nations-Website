@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, MessageCircle } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 
 interface HeroProps {
   onNavigate?: (path: string) => void;
@@ -54,27 +54,35 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
           and a thriving global community united under one banner.
         </p>
 
-        {/* Action Buttons with Interactive Animated Icons */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-4 w-full max-w-lg px-4">
-          {/* Join Community (Band) */}
+        {/* Action Buttons styled like Farm X Family & Clash Cyberpunk */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full max-w-lg px-4">
+          {/* Join our BAND (Styled exactly like farmxfamily.vercel.app) */}
           <a
             href="https://band.us/n/a7a8b3E6ico8g"
             target="_blank"
-            rel="noreferrer noopener"
-            className="group relative inline-flex items-center justify-center gap-3 px-6 py-4 rounded-xl bg-gradient-to-r from-neon-cyan to-cyan-500 hover:from-cyan-400 hover:to-cyan-300 text-black font-extrabold text-sm sm:text-base tracking-wide transition-all duration-300 shadow-[0_0_25px_rgba(0,224,255,0.4)] hover:shadow-[0_0_35px_rgba(0,224,255,0.7)] hover:-translate-y-0.5 active:translate-y-0"
+            rel="noopener noreferrer"
+            className="group inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#00c73c] hover:bg-[#00b336] text-white font-semibold text-sm sm:text-[15px] tracking-wide transition-all duration-300 shadow-[0_0_20px_rgba(0,199,60,0.35)] hover:shadow-[0_0_30px_rgba(0,199,60,0.6)] hover:-translate-y-0.5 active:translate-y-0"
           >
-            <span>JOIN THE COMMUNITY (Band)</span>
-            <ArrowUpRight className="w-5 h-5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />
+            {/* Band Official Logo Icon */}
+            <div className="w-[20px] h-[20px] rounded-[5px] bg-white flex items-center justify-center p-0.5 shadow-sm group-hover:scale-110 transition-transform">
+              <svg viewBox="0 0 48 48" className="w-full h-full">
+                <path
+                  fill="#00C73C"
+                  d="M24 4C12.95 4 4 12.95 4 24s8.95 20 20 20 20-8.95 20-20S35.05 4 24 4zm4.2 26.8c-1.3 1.3-3.1 2-5 2H16c-.6 0-1-.4-1-1V16.2c0-.6.4-1 1-1h7.2c1.9 0 3.7.7 5 2 1.3 1.3 2 3.1 2 5 0 1.4-.4 2.7-1.1 3.8.7 1.1 1.1 2.4 1.1 3.8 0 1.9-.7 3.7-2 5zM22.2 20H19v-2.8h3.2c1 0 1.8.8 1.8 1.8s-.8 1.8-1.8 1.8zm1 8H19v-3.5h4.2c1.1 0 2 .9 2 2s-.9 1.5-2 1.5z"
+                />
+              </svg>
+            </div>
+            <span className="text-white font-semibold">Join our BAND</span>
           </a>
 
           {/* Global Chat (In-Game) */}
           <a
             href="https://link.clashofclans.com/?action=OpenGlobalChat&chatId=P708ef7eed8094b55bdbdccee89900b8f"
             target="_blank"
-            rel="noreferrer noopener"
-            className="group relative inline-flex items-center justify-center gap-3 px-6 py-4 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700 hover:border-neon-cyan/80 text-white font-extrabold text-sm sm:text-base tracking-wide transition-all duration-300 shadow-md hover:shadow-[0_0_20px_rgba(0,224,255,0.25)] hover:-translate-y-0.5 active:translate-y-0"
+            rel="noopener noreferrer"
+            className="group inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/90 hover:border-neon-cyan/80 text-zinc-100 hover:text-white font-semibold text-sm sm:text-[15px] tracking-wide transition-all duration-300 shadow-md hover:shadow-[0_0_20px_rgba(0,224,255,0.25)] hover:-translate-y-0.5 active:translate-y-0"
           >
-            <MessageCircle className="w-5 h-5 text-neon-cyan transition-transform duration-300 group-hover:scale-110" />
+            <MessageCircle className="w-[18px] h-[18px] text-neon-cyan transition-transform duration-300 group-hover:scale-110" />
             <span>GLOBAL CHAT (IN-GAME) 🌎</span>
           </a>
         </div>
