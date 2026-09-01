@@ -1,0 +1,104 @@
+import { expect, test } from 'vitest'
+import { createApp } from '../src/app.ts'
+import { allows, ACCESS } from '../src/access.ts'
+import { defineRoute } from '../src/http/routes.ts'
+import type { Pool } from 'pg'
+
+function workingPool(): Pool {
+  return { query: async () => ({ rows: [{ count: 1 }] }) } as unknown as Pool
+}
+
+function brokenPool(): Pool {
+  return {
+    query: async () => {
+      throw new Error('database is down')
+    },
+  } as unknown as Pool
+}
+
+test('every answer carries the request ID', async () => {
+  const app = createApp(workingPool())
+  const response = await app.request('/api/live')
+
+  expect(response.status).toBe(200)
+  expect(response.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/)
+})
+
+test('an address that is not known answers 404 with the request ID, not 401', async () => {
+  const app = createApp(workingPool())
+  const response = await app.request('/api/does-not-exist')
+  const payload = (await response.json()) as { error: string; requestId: string }
+
+  expect(response.status).toBe(404)
+  expect(payload.error).toBe('Not found.')
+  expect(payload.requestId).toBe(response.headers.get('x-request-id'))
+})
+
+test('an address with no level in the table does not load at all', () => {
+  const app = createApp(workingPool())
+
+  expect(() =>
+    defineRoute(app, 'GET', '/api/not-in-the-table', (c) => c.json({})),
+  ).toThrow(/No access level for GET \/api\/not-in-the-table/)
+})
+
+test('a members address answers 401 without a session', async () => {
+  const app = createApp(workingPool())
+  defineRoute(app, 'GET', '/api/members/board', (c) => c.json({ ok: true }))
+
+  const response = await app.request('/api/members/board')
+  const payload = (await response.json()) as { error: string; requestId: string }
+
+  expect(response.status).toBe(401)
+  expect(payload.error).toBe('Please log in.')
+  expect(payload.requestId).toBeTruthy()
+})
+
+test('/api/live answers without touching the database', async () => {
+  const app = createApp(brokenPool())
+  const response = await app.request('/api/live')
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ status: 'ok' })
+})
+
+test('/api/health says problem when the database fails', async () => {
+  const app = createApp(brokenPool())
+  const response = await app.request('/api/health')
+
+  expect(response.status).toBe(503)
+  expect(await response.json()).toEqual({ status: 'problem' })
+})
+
+test('/api/health says ok when the database answers', async () => {
+  const app = createApp(workingPool())
+  const response = await app.request('/api/health')
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ status: 'ok' })
+})
+
+test('the access table lists every level S19 names, and nothing else', () => {
+  const levels = new Set(Object.values(ACCESS))
+
+  expect([...levels].sort()).toEqual([
+    'admin',
+    'cwl-team',
+    'leader',
+    'logged-in',
+    'member',
+    'public',
+    'rep',
+  ])
+  expect(Object.keys(ACCESS).every((key) => key.startsWith('GET /api/') || /^(POST|PUT|DELETE) \/api\//.test(key))).toBe(true)
+})
+
+test('the coarse check: public always, members need a level, admin sees all', () => {
+  expect(allows('public', null)).toBe(true)
+  expect(allows('member', null)).toBe(false)
+  expect(allows('member', { personId: 'p', level: 'logged-in' })).toBe(false)
+  expect(allows('member', { personId: 'p', level: 'member' })).toBe(true)
+  expect(allows('member', { personId: 'p', level: 'leader' })).toBe(true)
+  expect(allows('admin', { personId: 'p', level: 'admin' })).toBe(true)
+  expect(allows('leader', { personId: 'p', level: 'rep' })).toBe(false)
+})
