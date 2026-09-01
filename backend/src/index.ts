@@ -1,22 +1,37 @@
 import { serve } from '@hono/node-server'
-import { Hono } from 'hono'
+import { app } from './app.ts'
+import { createPool } from './db.ts'
+import { startJob } from './job.ts'
+import { migrate } from './migrations.ts'
 
-// Minimal frame only. T-P1-06 adds request IDs, strict input shapes, errors and
-// rate limits; T-P1-04 adds the built pages, the security headers and the rest.
-export const app = new Hono()
+// The server applies its pending migrations before it answers, and stops if one
+// fails (DEC-28). A missing DATABASE_URL stops it too (DEC-02).
+try {
+  const pool = createPool()
+  const applied = await migrate(pool)
 
-app.get('/api/live', (c) => c.json({ status: 'ok' }))
-
-for (const key of ['DATABASE_URL'] as const) {
-  if (!process.env[key]) {
-    console.error(`Server not started: ${key} is missing.`)
-    process.exit(1)
+  if (applied.length > 0) {
+    console.log(`migrations applied: ${applied.join(', ')}`)
   }
+
+  startJob(pool)
+
+  const port = Number(process.env.PORT ?? 8787)
+  const hostname = process.env.HOST ?? '0.0.0.0'
+
+  const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
+    console.log(`backend listening on http://${hostname}:${info.port}`)
+  })
+
+  const stop = () => {
+    server.close(() => {
+      void pool.end().finally(() => process.exit(0))
+    })
+  }
+
+  process.on('SIGTERM', stop)
+  process.on('SIGINT', stop)
+} catch (error) {
+  console.error('Server not started:', error instanceof Error ? error.message : error)
+  process.exit(1)
 }
-
-const port = Number(process.env.PORT ?? 8787)
-const hostname = process.env.HOST ?? '0.0.0.0'
-
-serve({ fetch: app.fetch, port, hostname }, (info) => {
-  console.log(`backend listening on http://${hostname}:${info.port}`)
-})

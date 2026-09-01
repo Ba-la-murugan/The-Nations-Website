@@ -16,6 +16,8 @@ COPY backend/package.json backend/package-lock.json ./
 RUN npm ci
 COPY backend/tsconfig.json ./
 COPY backend/src ./src
+COPY backend/test ./test
+COPY backend/migrations ./migrations
 EXPOSE 8787
 CMD ["npm", "run", "dev"]
 
@@ -24,11 +26,13 @@ COPY backend/package.json backend/package-lock.json ./
 RUN npm ci
 COPY backend/tsconfig.json ./
 COPY backend/src ./src
+COPY backend/migrations ./migrations
 RUN npm run build
 
 FROM base AS production
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/migrations ./migrations
 USER node
 EXPOSE 8787
 CMD ["node", "dist/index.js"]
