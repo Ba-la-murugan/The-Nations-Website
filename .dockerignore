@@ -1,0 +1,19 @@
+# Build context for backend/Dockerfile (repository root).
+.git
+.gitignore
+.github
+dev docs
+legacy
+notes
+
+**/node_modules
+**/dist
+**/coverage
+
+**/.env
+**/.env.*
+!**/.env.example
+
+*.db
+*.sqlite
+*.sqlite3

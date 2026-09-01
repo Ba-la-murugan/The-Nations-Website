@@ -1,0 +1,70 @@
+# PC-only staging (PLAN R37-R40, SPECS S26). Nothing here runs on the VPS.
+name: nations-site
+
+services:
+  db:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_USER: nations_owner
+      POSTGRES_PASSWORD: nations_owner_local
+      POSTGRES_DB: nations
+    volumes:
+      - nations-db-data:/var/lib/postgresql/data
+      - ./db/local:/sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nations_owner -d nations"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: dev
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 8787
+      DATABASE_URL: postgres://nations_site:nations_site_local@db:5432/nations
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8787:8787"
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/src
+          target: /app/src
+        - action: rebuild
+          path: ./backend/package.json
+        - action: rebuild
+          path: ./backend/package-lock.json
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    environment:
+      VITE_API_TARGET: http://backend:8787
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:5173:5173"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/src
+          target: /app/src
+        - action: sync
+          path: ./frontend/index.html
+          target: /app/index.html
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+
+volumes:
+  nations-db-data:

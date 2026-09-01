@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1
+# Build context is the repository root. `dev` is what `just dev` runs (SPECS S26);
+# `production` is built by GitHub Actions and pulled by Dokploy (PLAN R38-R40).
+# T-P1-04 adds the static pages, the security headers and the fail-fast settings.
+FROM node:26.13.1-bookworm-slim AS base
+WORKDIR /app
+ENV NODE_ENV=production
+
+FROM base AS deps
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --omit=dev
+
+FROM base AS dev
+ENV NODE_ENV=development
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci
+COPY backend/tsconfig.json ./
+COPY backend/src ./src
+EXPOSE 8787
+CMD ["npm", "run", "dev"]
+
+FROM base AS build
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci
+COPY backend/tsconfig.json ./
+COPY backend/src ./src
+RUN npm run build
+
+FROM base AS production
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+USER node
+EXPOSE 8787
+CMD ["node", "dist/index.js"]
