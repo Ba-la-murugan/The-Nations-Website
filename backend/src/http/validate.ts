@@ -1,0 +1,113 @@
+import { InputError } from './errors.ts'
+
+// One small, strict shape checker (S17): unknown fields, wrong types and
+// out-of-range values are refused instead of being quietly dropped or coerced.
+// A missing library is deliberate - the frame needs no dependency for this.
+
+export type Schema<T> = {
+  parse(value: unknown, path?: string): T
+}
+
+function describe(value: unknown): string {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'a list'
+  return typeof value
+}
+
+export function text(options: { min?: number; max?: number; trim?: boolean } = {}): Schema<string> {
+  const { min = 0, max = 10_000, trim = true } = options
+
+  return {
+    parse(value, path = 'value') {
+      if (typeof value !== 'string') {
+        throw new InputError(`${path} must be text, not ${describe(value)}.`)
+      }
+
+      const result = trim ? value.trim() : value
+
+      if (result.length < min) throw new InputError(`${path} is too short.`)
+      if (result.length > max) throw new InputError(`${path} is too long.`)
+
+      return result
+    },
+  }
+}
+
+export function integer(options: { min?: number; max?: number } = {}): Schema<number> {
+  const { min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER } = options
+
+  return {
+    parse(value, path = 'value') {
+      if (typeof value !== 'number' || !Number.isInteger(value)) {
+        throw new InputError(`${path} must be a whole number.`)
+      }
+      if (value < min || value > max) throw new InputError(`${path} is out of range.`)
+
+      return value
+    },
+  }
+}
+
+export function choose<const T extends readonly string[]>(values: T): Schema<T[number]> {
+  return {
+    parse(value, path = 'value') {
+      if (typeof value !== 'string' || !values.includes(value)) {
+        throw new InputError(`${path} must be one of ${values.join(', ')}.`)
+      }
+
+      return value as T[number]
+    },
+  }
+}
+
+export function yesOrNo(): Schema<boolean> {
+  return {
+    parse(value, path = 'value') {
+      if (typeof value !== 'boolean') throw new InputError(`${path} must be yes or no.`)
+
+      return value
+    },
+  }
+}
+
+type Shape = Record<string, Schema<unknown>>
+
+type Parsed<S extends Shape> = {
+  [K in keyof S]: S[K] extends Schema<infer T> ? T : never
+}
+
+export function object<S extends Shape>(
+  shape: S,
+  options: { optional?: readonly (keyof S)[] } = {},
+): Schema<Parsed<S>> {
+  const optional = new Set<keyof S>(options.optional ?? [])
+
+  return {
+    parse(value, path = 'body') {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new InputError(`${path} must be an object.`)
+      }
+
+      const input = value as Record<string, unknown>
+
+      for (const key of Object.keys(input)) {
+        if (!(key in shape)) throw new InputError(`${path} has an unknown field: ${key}.`)
+      }
+
+      const result: Record<string, unknown> = {}
+
+      for (const key of Object.keys(shape) as (keyof S)[]) {
+        const field = String(key)
+
+        if (!(field in input)) {
+          if (optional.has(key)) continue
+          throw new InputError(`${path}.${field} is required.`)
+        }
+
+        result[field] = shape[key].parse(input[field], `${path}.${field}`)
+      }
+
+      return result as Parsed<S>
+    },
+  }
+}
