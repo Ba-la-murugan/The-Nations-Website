@@ -5,6 +5,7 @@ default:
     @just --list
 
 # Start the pages, the server and the local Postgres, and follow saved changes.
+# Ctrl+C stops all three; compose reports exit code 1 on that stop, which is not an error.
 dev:
     docker compose up --watch
 
@@ -26,12 +27,13 @@ lint:
 build:
     docker compose run --rm frontend npm run build
 
-# Create nations and nations_staging, schema site, the site user and the revokes.
+# Create nations, nations_staging and nations_test, schema site, the site user and the revokes.
 db-setup:
     docker compose up -d --wait db
     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U nations_owner -d nations -f /sql/01-databases.sql
     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U nations_owner -d nations -v db=nations -f /sql/02-site.sql
     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U nations_owner -d nations_staging -v db=nations_staging -f /sql/02-site.sql
+    docker compose exec -T db psql -v ON_ERROR_STOP=1 -U nations_owner -d nations -f /sql/03-test-database.sql
 
 # Follow the containers' logs.
 logs:
