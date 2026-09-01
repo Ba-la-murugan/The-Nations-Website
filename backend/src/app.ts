@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { extname, resolve } from 'node:path'
+import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import type { Pool } from 'pg'
 import type { Viewer } from './access.ts'
@@ -15,14 +18,37 @@ export type Env = {
   }
 }
 
+// Every page and every answer carries these (S17, T-P1-04).
+const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy':
+    "default-src 'self'; img-src 'self' data: https://cdn.discordapp.com https://lh3.googleusercontent.com; frame-src https://docs.google.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+  'X-Frame-Options': 'DENY',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+}
+
+export type AppOptions = {
+  // Where the built pages sit. `public` in the production image (T-P1-04).
+  pagesDir?: string
+  // False gives the API alone, for a test that does not need the pages.
+  servePages?: boolean
+}
+
 // The client's address as Dokploy's Traefik passes it on (S17, SECURITY T17).
-// Only Traefik's trusted peers may set the header, which T-P1-04 arranges.
+// Only Traefik's trusted peers may set the header: the production container
+// publishes no port, so nothing else can reach it (T-P1-04).
 function clientIp(c: Context<Env>): string {
   const forwarded = c.req.header('x-forwarded-for')
 
   if (!forwarded) return 'unknown'
 
   return forwarded.split(',')[0]?.trim() || 'unknown'
+}
+
+function isApi(path: string): boolean {
+  return path === '/api' || path.startsWith('/api/')
 }
 
 // One plain error answer: the message, the request's ID, and the reason the page
@@ -49,7 +75,7 @@ export function handleError<E extends { Variables: { requestId?: string } }>(
 
 const NO_LIMIT = new Set(['/api/live', '/api/health'])
 
-export function createApp(pool: Pool) {
+export function createApp(pool: Pool, options: AppOptions = {}) {
   const app = new Hono<Env>()
 
   app.use('*', async (c, next) => {
@@ -61,6 +87,13 @@ export function createApp(pool: Pool) {
     c.set('viewer', null)
     c.set('ip', clientIp(c))
     c.header('X-Request-Id', requestId)
+
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      c.header(name, value)
+    }
+
+    // Nothing from the API is kept by the browser or a proxy (S17).
+    if (isApi(c.req.path)) c.header('Cache-Control', 'no-store')
 
     const started = Date.now()
     await next()
@@ -111,6 +144,43 @@ export function createApp(pool: Pool) {
       return c.json({ status: 'problem' }, 503)
     }
   })
+
+  // The pages come last, after every /api/ address, so the API always wins
+  // (DEC-01, T-P1-04). Without the folder the API still runs, which is what
+  // `just dev` needs: Vite serves the pages on the PC (S26).
+  const pagesDir = resolve(options.pagesDir ?? process.env.PAGES_DIR ?? 'public')
+
+  if (options.servePages !== false && existsSync(pagesDir)) {
+    const file = serveStatic({ root: pagesDir })
+    const page = serveStatic({ root: pagesDir, path: 'index.html' })
+
+    app.on(['GET', 'HEAD'], '*', async (c, next) => {
+      if (isApi(c.req.path)) return next()
+
+      // Vite puts a hash in every asset's name, so those never change.
+      // Everything else, index.html included, is checked again each time.
+      c.header(
+        'Cache-Control',
+        c.req.path.startsWith('/assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
+      )
+
+      // serveStatic calls `next` itself when the file is missing; the no-op
+      // keeps that from ending the answer before the page fallback runs. It
+      // returns the answer rather than storing it, so the answer is returned.
+      const found = await file(c, async () => {})
+      if (found) return found
+
+      c.header('Cache-Control', 'no-store')
+
+      // A missing script or picture stays a 404; a page route gets index.html
+      // so the browser's own router can take over (SPA fallback).
+      if (extname(c.req.path) !== '') return next()
+
+      return page(c, next)
+    })
+  }
 
   return app
 }

@@ -1,13 +1,24 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
+import { readConfig } from './config.ts'
 import { createPool } from './db.ts'
 import { startJob } from './job.ts'
 import { migrate } from './migrations.ts'
 
-// The server applies its pending migrations before it answers, and stops if one
-// fails (DEC-28). A missing DATABASE_URL stops it too (DEC-02).
+// The server reads and checks its settings first (DEC-02), then applies its
+// pending migrations before it answers, and stops if one fails (DEC-28).
 try {
-  const pool = createPool()
+  const config = readConfig()
+
+  // The production image holds the built pages (T-P1-04). A missing folder is a
+  // broken image, not a page-less site, so it stops the start.
+  if (config.production && !existsSync(join(config.pagesDir, 'index.html'))) {
+    throw new Error(`The built pages are missing from ${config.pagesDir}; rebuild the image (T-P1-04).`)
+  }
+
+  const pool = createPool(config.databaseUrl)
   const applied = await migrate(pool)
 
   if (applied.length > 0) {
@@ -16,13 +27,14 @@ try {
 
   startJob(pool)
 
-  const app = createApp(pool)
-  const port = Number(process.env.PORT ?? 8787)
-  const hostname = process.env.HOST ?? '0.0.0.0'
+  const app = createApp(pool, { pagesDir: config.pagesDir })
 
-  const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
-    console.log(`backend listening on http://${hostname}:${info.port}`)
-  })
+  const server = serve(
+    { fetch: app.fetch, port: config.port, hostname: config.host },
+    (info) => {
+      console.log(`backend listening on http://${config.host}:${info.port}`)
+    },
+  )
 
   const stop = () => {
     server.close(() => {
