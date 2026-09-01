@@ -23,7 +23,9 @@ CMD ["npm", "run", "dev"]
 
 FROM base AS build
 COPY backend/package.json backend/package-lock.json ./
-RUN npm ci
+# `base` sets NODE_ENV=production, which makes `npm ci` skip the dev tools, and
+# `npm run build` runs tsc (a dev tool). Ask for the dev tools explicitly.
+RUN npm ci --include=dev
 COPY backend/tsconfig.json ./
 COPY backend/src ./src
 COPY backend/migrations ./migrations
@@ -31,6 +33,8 @@ RUN npm run build
 
 FROM base AS production
 COPY --from=deps /app/node_modules ./node_modules
+# package.json says "type": "module"; without it Node would read dist/*.js as CommonJS.
+COPY backend/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/migrations ./migrations
 USER node
