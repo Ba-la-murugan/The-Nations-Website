@@ -59,8 +59,9 @@ export async function endAllSessions(pool: Pool, personId: string): Promise<void
 
 export async function touchSession(pool: Pool, token: string, now: Date = new Date()): Promise<void> {
   await pool.query(
-    `UPDATE sessions SET last_seen_at = $2
-     WHERE token_hash = $1 AND last_seen_at < $2::timestamptz - interval '1 hour'`,
+    `UPDATE sessions
+        SET last_seen_at = $2, idle_expires_at = $2::timestamptz + interval '30 days'
+      WHERE token_hash = $1 AND last_seen_at < $2::timestamptz - interval '1 hour'`,
     [hashToken(token), now],
   )
 }

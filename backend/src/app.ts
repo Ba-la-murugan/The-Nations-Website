@@ -9,7 +9,7 @@ import type { Viewer } from './access.ts'
 import { errorBody, HttpError } from './http/errors.ts'
 import { hit, LIMITS } from './http/rate-limit.ts'
 import { defineRoute } from './http/routes.ts'
-import { SESSION_COOKIE } from './auth/sessions.ts'
+import { SESSION_COOKIE, touchSession } from './auth/sessions.ts'
 import { loadSession } from './auth/viewer.ts'
 import { defaultConfig, type Services } from './services.ts'
 import type { Config } from './config.ts'
@@ -144,7 +144,11 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     if (token) {
       try {
         const session = await loadSession(pool, token, services.now())
-        if (session) c.set('viewer', session.viewer)
+        if (session) {
+          c.set('viewer', session.viewer)
+          // Sliding idle expiry; at most one write an hour (S5).
+          await touchSession(pool, token, services.now())
+        }
       } catch (error) {
         console.error('session read failed', error instanceof Error ? error.message : error)
       }

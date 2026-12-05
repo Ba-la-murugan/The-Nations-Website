@@ -12,6 +12,7 @@ import { isAdminLevel } from '../access.ts'
 import { record } from './routes-me.ts'
 import { cleanPlainText } from './routes-announcements.ts'
 import { pathParam } from './params.ts'
+import { hit } from './rate-limit.ts'
 
 const bodySchema = object({ body: text({ min: 1, max: 10_000, trim: false }) })
 const stateSchema = object({ state: choose(['open', 'closed'] as const) })
@@ -243,6 +244,14 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
 
     const body = await readJson(c, bodySchema, 64 * 1024)
     const textBody = cleanPlainText(body.body, 10_000)
+
+    const limited = await hit(
+      pool,
+      `comment:${viewer.personId}`,
+      { limit: 30, windowMs: 60 * 60 * 1000 },
+      services.now(),
+    )
+    if (!limited.allowed) throw new HttpError(429, 'Too many comments this hour.')
 
     const id = randomUUID()
     await pool.query(

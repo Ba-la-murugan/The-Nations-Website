@@ -11,6 +11,7 @@ import { isAdminLevel, type Viewer, type ViewerLevel } from '../access.ts'
 import { endAllSessions } from '../auth/sessions.ts'
 import { record } from './routes-me.ts'
 import { pathParam } from './params.ts'
+import { hit } from './rate-limit.ts'
 
 const ROLE_RANK: Record<string, number> = { none: 0, rep: 1, admin: 2, owner: 3 }
 const LEVELS: ViewerLevel[] = ['guest', 'member', 'co-leader', 'rep', 'admin', 'owner']
@@ -139,6 +140,14 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
     )
     const id = pathParam(c, 'id')
 
+    const limited = await hit(
+      pool,
+      `role:${viewer.personId}`,
+      { limit: 30, windowMs: 60 * 60 * 1000 },
+      services.now(),
+    )
+    if (!limited.allowed) throw new HttpError(429, 'Too many role changes this hour.')
+
     const target = await pool.query<{ id: string; role: 'none' | 'rep' | 'admin' | 'owner' }>(
       'SELECT id, role FROM people WHERE id = $1',
       [id],
@@ -181,6 +190,14 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
     const body = await readJson(c, object({ mark: yesOrNo(), currentMark: yesOrNo() }))
     const id = pathParam(c, 'id')
 
+    const limited = await hit(
+      pool,
+      `role:${viewer.personId}`,
+      { limit: 30, windowMs: 60 * 60 * 1000 },
+      services.now(),
+    )
+    if (!limited.allowed) throw new HttpError(429, 'Too many role changes this hour.')
+
     const target = await pool.query<{ id: string; role: string; cwl_member: boolean }>(
       'SELECT id, role, cwl_member FROM people WHERE id = $1',
       [id],
@@ -214,8 +231,11 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
     const viewer = c.get('viewer')!
     const id = pathParam(c, 'id')
 
-    const exists = await pool.query('SELECT 1 FROM people WHERE id = $1', [id])
-    if (exists.rowCount === 0) throw new HttpError(404, 'Not found.')
+    const target = await pool.query<{ role: string }>('SELECT role FROM people WHERE id = $1', [id])
+    if (!target.rows[0]) throw new HttpError(404, 'Not found.')
+    if (id !== viewer.personId && ROLE_RANK[target.rows[0].role] >= ROLE_RANK[viewer.role]) {
+      throw new HttpError(403, 'That person has the same or a higher role than you.')
+    }
 
     await endAllSessions(pool, id)
     await record(pool, viewer.personId, 'sessions.end', id)
@@ -226,14 +246,17 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
     const viewer = c.get('viewer')!
     const id = pathParam(c, 'id')
 
+    const target = await pool.query<{ role: string }>('SELECT role FROM people WHERE id = $1', [id])
+    if (!target.rows[0]) throw new HttpError(404, 'Not found.')
+    if (id !== viewer.personId && ROLE_RANK[target.rows[0].role] >= ROLE_RANK[viewer.role]) {
+      throw new HttpError(403, 'That person has the same or a higher role than you.')
+    }
+
     await pool.query(
       `UPDATE clash_accounts SET home_seen_at = NULL, home_rank = NULL
         WHERE person_id = $1 AND (clan_tag IS NULL OR NOT (clan_tag = ANY($2::text[])))`,
       [id, services.config.homeClanTags],
     )
-
-    const exists = await pool.query('SELECT 1 FROM people WHERE id = $1', [id])
-    if (exists.rowCount === 0) throw new HttpError(404, 'Not found.')
 
     await record(pool, viewer.personId, 'access.end', id)
     return c.json({ ok: true })

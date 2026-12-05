@@ -357,6 +357,9 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const body = await readJson(c, pushBody)
 
     if (!body.endpoint.startsWith('https://')) throw new HttpError(400, 'That push address is not valid.')
+    if (!pushEndpointAllowed(body.endpoint)) {
+      throw new HttpError(400, 'That push service is not on the list.')
+    }
 
     const today = await pool.query<{ count: string }>(
       `SELECT count(*)::text AS count FROM push_subscriptions
@@ -401,8 +404,27 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
   defineRoute(app, 'PUT', '/api/me/villages/:id/plan', () => trackerUnavailable())
 }
 
-async function readSettings(pool: Pool, personId: string): Promise<Record<string, boolean>> {
-  const result = await pool.query<{ kind: string; on_value: boolean }>(
+// SECURITY T20: only the real push services are accepted. The site never fetches
+// a subscriber's address itself, so this is a write-time allowlist, not SSRF.
+export function pushEndpointAllowed(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint)
+    if (url.protocol !== 'https:') return false
+
+    return (
+      url.hostname === 'fcm.googleapis.com' ||
+      url.hostname === 'updates.push.services.mozilla.com' ||
+      url.hostname === 'push.services.mozilla.com' ||
+      url.hostname === 'web.push.apple.com' ||
+      url.hostname.endsWith('.notify.windows.com') ||
+      url.hostname.endsWith('.push.apple.com')
+    )
+  } catch {
+    return false
+  }
+}
+
+async function readSettings(pool: Pool, personId: string): Promise<Record<string, boolean>> {  const result = await pool.query<{ kind: string; on_value: boolean }>(
     'SELECT kind, on_value FROM notification_settings WHERE person_id = $1',
     [personId],
   )

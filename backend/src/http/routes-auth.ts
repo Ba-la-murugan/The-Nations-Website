@@ -5,6 +5,7 @@ import { getCookie, setCookie } from 'hono/cookie'
 import type { Env } from '../app.ts'
 import { defineRoute } from './routes.ts'
 import { HttpError } from './errors.ts'
+import { hit, LIMITS } from './rate-limit.ts'
 import { consumeAttempt, finishAttempt, safeReturnPath, startAttempt, type Provider } from '../auth/oauth.ts'
 import {
   SESSION_COOKIE,
@@ -45,6 +46,10 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     if (link && viewer && !viewer.recentLogin) {
       throw new HttpError(401, 'Log in again to do this.', 'recent-login')
     }
+
+    // S17: login starts are 10 a minute per IP address.
+    const limited = await hit(pool, `login:${c.get('ip')}`, LIMITS.login, services.now())
+    if (!limited.allowed) throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
 
     const started = await startAttempt(pool, {
       provider,

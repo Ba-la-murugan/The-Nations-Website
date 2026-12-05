@@ -11,6 +11,7 @@ import type { ClanMember, ClanMembers } from '../clash/client.ts'
 import { normaliseTag } from '../lib/tags.ts'
 import { record } from './routes-me.ts'
 import { pathParam } from './params.ts'
+import { hit } from './rate-limit.ts'
 
 const FIVE_MINUTES = 5 * 60 * 1000
 
@@ -122,10 +123,17 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     }
 
     const viewer = c.get('viewer')!
+    const limited = await hit(
+      pool,
+      `roster:${viewer.personId}`,
+      { limit: 12, windowMs: 60 * 60 * 1000 },
+      services.now(),
+    )
+    if (!limited.allowed) throw new HttpError(429, 'Too many roster locks this hour.')
+
     const client = await pool.connect()
 
-    try {
-      await client.query('BEGIN')
+    try {      await client.query('BEGIN')
       await client.query('DELETE FROM roster_players WHERE clan_tag = $1', [tag])
       for (const member of members.members) {
         await client.query(
@@ -156,6 +164,14 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     const viewer = c.get('viewer')!
     const failed: string[] = []
     let locked = 0
+
+    const limited = await hit(
+      pool,
+      `roster:${viewer.personId}`,
+      { limit: 12, windowMs: 60 * 60 * 1000 },
+      services.now(),
+    )
+    if (!limited.allowed) throw new HttpError(429, 'Too many roster locks this hour.')
 
     for (const tag of services.config.homeClanTags) {
       const members = await services.clash.getClanMembers(tag).catch(() => null)
@@ -204,6 +220,14 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     }
 
     const body = await readJson(c, object({ note: text({ min: 1, max: 200 }) }))
+
+    const limited = await hit(
+      pool,
+      `mark:${viewer.personId}`,
+      { limit: 60, windowMs: 60 * 60 * 1000 },
+      services.now(),
+    )
+    if (!limited.allowed) throw new HttpError(429, 'Too many player marks this hour.')
 
     const roster = await pool.query<{ name: string }>(
       'SELECT name FROM roster_players WHERE clan_tag = $1 AND player_tag = $2',
