@@ -5,6 +5,7 @@ code does today.
 
 | Page | What it covers |
 |---|---|
+| [Pages and API](features.md) | Every page and API group, and the settings it needs |
 | [Local setup](local-setup.md) | Running the site on the PC with Docker |
 | [The server](server.md) | Settings, endpoints, headers, caching and startup checks |
 | [The database](database.md) | Schemas, local SQL, migrations and the test database |
