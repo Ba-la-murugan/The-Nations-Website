@@ -102,7 +102,10 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
           name: members?.name ?? tag,
           rosterSize: roster.rows.length,
           lockedAt: header.rows[0] ? new Date(header.rows[0].locked_at).toISOString() : null,
-          ...lists,
+          // When the game does not answer, the lists are not guessed: the page
+          // says the clan's members are unavailable (S23).
+          available: members !== null,
+          ...(members ? lists : { missing: [], newArrivals: [], flagged: [], handled: [] }),
         }
       }),
     )

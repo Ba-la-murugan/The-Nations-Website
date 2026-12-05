@@ -113,6 +113,7 @@ type PlayersPayload = {
   clans: {
     tag: string
     name: string
+    available: boolean
     rosterSize: number
     lockedAt: string | null
     missing: { name: string; tag: string; note: string | null }[]
@@ -178,7 +179,7 @@ export function LeadersPlayersPage() {
                 </div>
 
                 <div className="grid grid--2" style={{ marginTop: 'var(--space-4)' }}>
-                  {[
+                  {clan.available ? [
                     ['Missing', clan.missing, 'red'],
                     ['New arrivals', clan.newArrivals, 'green'],
                     ['Flagged', clan.flagged, 'accent'],
@@ -196,7 +197,12 @@ export function LeadersPlayersPage() {
                         </ul>
                       )}
                     </div>
-                  ))}
+                  )) : (
+                    <p className="hint" style={{ gridColumn: '1 / -1' }}>
+                      The game did not answer for this clan, so the four lists are not shown.
+                      Try again in a minute.
+                    </p>
+                  )}
                 </div>
               </section>
             ))}
