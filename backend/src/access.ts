@@ -1,14 +1,21 @@
 // The one access table (S1, S19). Every address under /api/ declares its level
-// here; a route that is not in this table does not load (T-P1-06). Later tasks
-// register their handlers through defineRoute, which reads this table.
+// here; a route that is not in this table does not load.
 //
 // S19: public, logged-in (Guest and above), member, leader, rep, cwl-team, admin.
 
 export type Level = 'public' | 'logged-in' | 'member' | 'leader' | 'rep' | 'cwl-team' | 'admin'
 
+export type ViewerLevel = 'guest' | 'member' | 'co-leader' | 'rep' | 'admin' | 'owner'
+
 export type Viewer = {
   personId: string
-  level: Exclude<Level, 'public'>
+  level: ViewerLevel
+  role: 'none' | 'rep' | 'admin' | 'owner'
+  cwlTeam: boolean
+  displayName: string | null
+  pictureUrl: string | null
+  discordTwoFactor: boolean
+  recentLogin: boolean
 }
 
 export const ACCESS = {
@@ -100,14 +107,38 @@ export const ACCESS = {
 
 export type Address = keyof typeof ACCESS
 
-// Coarse check only: T-P4-02 replaces it with the one access function that reads
-// the person's level, the CWL mark and the 7 days (DEC-13, DEC-24).
+const RANK: Record<ViewerLevel, number> = {
+  guest: 0,
+  member: 1,
+  'co-leader': 2,
+  rep: 3,
+  admin: 4,
+  owner: 5,
+}
+
+const NEEDED: Record<Exclude<Level, 'public'>, number> = {
+  'logged-in': 0,
+  member: 1,
+  leader: 2,
+  rep: 3,
+  'cwl-team': 1,
+  admin: 4,
+}
+
+// One access function for every check (S8). The viewer is read from the site's
+// database on every request; nothing the browser sends sets a level.
 export function allows(needed: Level, viewer: Viewer | null): boolean {
   if (needed === 'public') return true
   if (!viewer) return false
-  if (viewer.level === 'admin') return true
-  if (needed === 'logged-in') return true
-  if (needed === 'member') return viewer.level !== 'logged-in'
+  if (needed === 'admin') return viewer.level === 'admin' || viewer.level === 'owner'
+  if (needed === 'cwl-team') {
+    if (viewer.level === 'admin' || viewer.level === 'owner') return true
+    return viewer.cwlTeam && RANK[viewer.level] >= RANK.member
+  }
 
-  return viewer.level === needed
+  return RANK[viewer.level] >= NEEDED[needed]
+}
+
+export function isAdminLevel(viewer: Viewer | null): boolean {
+  return viewer?.level === 'admin' || viewer?.level === 'owner'
 }

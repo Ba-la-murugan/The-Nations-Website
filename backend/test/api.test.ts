@@ -93,12 +93,26 @@ test('the access table lists every level S19 names, and nothing else', () => {
   expect(Object.keys(ACCESS).every((key) => key.startsWith('GET /api/') || /^(POST|PUT|DELETE) \/api\//.test(key))).toBe(true)
 })
 
-test('the coarse check: public always, members need a level, admin sees all', () => {
+test('the one access check: public always, members need a level, admin sees all', () => {
+  const viewer = (level: 'guest' | 'member' | 'co-leader' | 'rep' | 'admin') => ({
+    personId: 'p',
+    level,
+    role: 'none' as const,
+    cwlTeam: false,
+    displayName: null,
+    pictureUrl: null,
+    discordTwoFactor: false,
+    recentLogin: true,
+  })
+
   expect(allows('public', null)).toBe(true)
   expect(allows('member', null)).toBe(false)
-  expect(allows('member', { personId: 'p', level: 'logged-in' })).toBe(false)
-  expect(allows('member', { personId: 'p', level: 'member' })).toBe(true)
-  expect(allows('member', { personId: 'p', level: 'leader' })).toBe(true)
-  expect(allows('admin', { personId: 'p', level: 'admin' })).toBe(true)
-  expect(allows('leader', { personId: 'p', level: 'rep' })).toBe(false)
+  expect(allows('member', viewer('guest'))).toBe(false)
+  expect(allows('member', viewer('member'))).toBe(true)
+  expect(allows('member', viewer('co-leader'))).toBe(true)
+  expect(allows('admin', viewer('admin'))).toBe(true)
+  expect(allows('leader', viewer('rep'))).toBe(true)
+  expect(allows('rep', viewer('co-leader'))).toBe(false)
+  expect(allows('cwl-team', { ...viewer('member'), cwlTeam: false })).toBe(false)
+  expect(allows('cwl-team', { ...viewer('member'), cwlTeam: true })).toBe(true)
 })

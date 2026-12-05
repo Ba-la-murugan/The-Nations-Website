@@ -3,11 +3,25 @@ import { existsSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
+import { getCookie } from 'hono/cookie'
 import type { Pool } from 'pg'
 import type { Viewer } from './access.ts'
 import { errorBody, HttpError } from './http/errors.ts'
 import { hit, LIMITS } from './http/rate-limit.ts'
 import { defineRoute } from './http/routes.ts'
+import { SESSION_COOKIE } from './auth/sessions.ts'
+import { loadSession } from './auth/viewer.ts'
+import { defaultConfig, type Services } from './services.ts'
+import type { Config } from './config.ts'
+import type { ClashClient } from './clash/client.ts'
+import { registerPublicRoutes } from './http/routes-public.ts'
+import { registerAuthRoutes } from './http/routes-auth.ts'
+import { registerMeRoutes } from './http/routes-me.ts'
+import { registerAnnouncementRoutes } from './http/routes-announcements.ts'
+import { registerHelpRoutes } from './http/routes-help.ts'
+import { registerAdminRoutes } from './http/routes-admin.ts'
+import { registerInternalRoutes } from './http/routes-internal.ts'
+import { registerLeaderRoutes } from './http/routes-leaders.ts'
 
 export type Env = {
   Variables: {
@@ -34,6 +48,10 @@ export type AppOptions = {
   pagesDir?: string
   // False gives the API alone, for a test that does not need the pages.
   servePages?: boolean
+  config?: Partial<Config>
+  clash?: ClashClient | null
+  now?: () => Date
+  fetchImpl?: typeof fetch
 }
 
 // The client's address as Dokploy's Traefik passes it on (S17, SECURITY T17).
@@ -49,6 +67,10 @@ function clientIp(c: Context<Env>): string {
 
 function isApi(path: string): boolean {
   return path === '/api' || path.startsWith('/api/')
+}
+
+function isMutation(method: string): boolean {
+  return method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
 }
 
 // One plain error answer: the message, the request's ID, and the reason the page
@@ -77,13 +99,18 @@ const NO_LIMIT = new Set(['/api/live', '/api/health'])
 
 export function createApp(pool: Pool, options: AppOptions = {}) {
   const app = new Hono<Env>()
+  const services: Services = {
+    config: defaultConfig(options.config),
+    clash: options.clash ?? null,
+    now: options.now ?? (() => new Date()),
+    fetchImpl: options.fetchImpl ?? fetch,
+  }
 
   app.use('*', async (c, next) => {
     const requestId = randomUUID()
 
     c.set('requestId', requestId)
     c.set('pool', pool)
-    // T-P3-03 reads the session here; until then every request is a visitor.
     c.set('viewer', null)
     c.set('ip', clientIp(c))
     c.header('X-Request-Id', requestId)
@@ -110,13 +137,44 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     )
   })
 
+  // The session is read on every request, from the site's database (S8).
+  app.use('/api/*', async (c, next) => {
+    const token = getCookie(c, SESSION_COOKIE)
+
+    if (token) {
+      try {
+        const session = await loadSession(pool, token, services.now())
+        if (session) c.set('viewer', session.viewer)
+      } catch (error) {
+        console.error('session read failed', error instanceof Error ? error.message : error)
+      }
+    }
+
+    await next()
+  })
+
+  // Every change must come from the site's own address (S5, SEC-F). The check
+  // is on when PUBLIC_URL is set, which production always sets.
+  app.use('/api/*', async (c, next) => {
+    if (!isMutation(c.req.method) || !services.config.publicUrl) return next()
+
+    const origin = c.req.header('origin')
+    const expected = new URL(services.config.publicUrl).origin
+
+    if (!origin || origin !== expected) {
+      throw new HttpError(403, 'That request did not come from the site.')
+    }
+
+    return next()
+  })
+
   // 120 a minute per address, everything else (S17). The health checks are left
   // out on purpose: they must answer even when the database does not (S19).
   app.use('/api/*', async (c, next) => {
     if (NO_LIMIT.has(c.req.path)) return next()
 
     try {
-      const result = await hit(pool, `ip:${c.get('ip')}`, LIMITS.everythingElse)
+      const result = await hit(pool, `ip:${c.get('ip')}`, LIMITS.everythingElse, services.now())
 
       if (!result.allowed) throw new HttpError(429, 'Too many requests. Please wait a moment.')
     } catch (error) {
@@ -144,6 +202,15 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
       return c.json({ status: 'problem' }, 503)
     }
   })
+
+  registerPublicRoutes(app, pool, services)
+  registerAuthRoutes(app, pool, services)
+  registerMeRoutes(app, pool, services)
+  registerAnnouncementRoutes(app, pool, services)
+  registerHelpRoutes(app, pool, services)
+  registerAdminRoutes(app, pool, services)
+  registerInternalRoutes(app, pool, services)
+  registerLeaderRoutes(app, pool, services)
 
   // The pages come last, after every /api/ address, so the API always wins
   // (DEC-01, T-P1-04). Without the folder the API still runs, which is what

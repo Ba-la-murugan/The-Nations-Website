@@ -70,6 +70,20 @@ export function yesOrNo(): Schema<boolean> {
   }
 }
 
+export function list<T>(item: Schema<T>, options: { min?: number; max?: number } = {}): Schema<T[]> {
+  const { min = 0, max = 500 } = options
+
+  return {
+    parse(value, path = 'value') {
+      if (!Array.isArray(value)) throw new InputError(`${path} must be a list.`)
+      if (value.length < min) throw new InputError(`${path} is too short.`)
+      if (value.length > max) throw new InputError(`${path} is too long.`)
+
+      return value.map((entry, index) => item.parse(entry, `${path}[${index}]`))
+    },
+  }
+}
+
 type Shape = Record<string, Schema<unknown>>
 
 type Parsed<S extends Shape> = {

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
+import { createClashClient } from './clash/client.ts'
 import { createPool } from './db.ts'
 import { startJob } from './job.ts'
 import { migrate } from './migrations.ts'
@@ -27,7 +28,11 @@ try {
 
   startJob(pool)
 
-  const app = createApp(pool, { pagesDir: config.pagesDir })
+  // The game's data goes through the RoyaleAPI proxy (C3). Without a key the
+  // public pages say live data is unavailable instead of inventing numbers.
+  const clash = config.clashApiKey ? createClashClient({ apiKey: config.clashApiKey }) : null
+
+  const app = createApp(pool, { pagesDir: config.pagesDir, config, clash })
 
   const server = serve(
     { fetch: app.fetch, port: config.port, hostname: config.host },
