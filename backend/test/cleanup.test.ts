@@ -59,6 +59,30 @@ async function seed() {
        ('fresh-notification', 'person-1', 'test', 'fresh', $1::timestamptz - interval '5 days')`,
     [NOW],
   )
+
+  await pool.query(
+    `INSERT INTO help_posts (id, person_id, body, state, created_at, closed_at)
+     VALUES
+       ('old-post', 'person-1', 'old', 'closed', $1::timestamptz - interval '400 days', $1::timestamptz - interval '13 months'),
+       ('fresh-post', 'person-1', 'fresh', 'closed', $1::timestamptz - interval '10 days', $1::timestamptz - interval '10 days'),
+       ('open-post', 'person-1', 'open', 'open', $1::timestamptz - interval '400 days', NULL)`,
+    [NOW],
+  )
+
+  await pool.query(
+    `INSERT INTO player_marks (clan_tag, player_tag, name, kind, note, at)
+     VALUES
+       ('#QPGPQ0RP', '#AAA', 'Old mark', 'flagged', 'note', $1::timestamptz - interval '91 days'),
+       ('#QPGPQ0RP', '#BBB', 'Fresh mark', 'flagged', 'note', $1::timestamptz - interval '10 days')`,
+    [NOW],
+  )
+
+  await pool.query(
+    `INSERT INTO change_record (id, at, action) VALUES
+       ('old-change', $1::timestamptz - interval '13 months', 'test'),
+       ('fresh-change', $1::timestamptz - interval '1 month', 'test')`,
+    [NOW],
+  )
 }
 
 test('removes only the expired and the old rows', async () => {
@@ -71,6 +95,9 @@ test('removes only the expired and the old rows', async () => {
     loginAttempts: 1,
     rateLimits: 1,
     notifications: 1,
+    helpPosts: 1,
+    playerMarks: 1,
+    changeRecord: 1,
   })
 
   const sessions = await pool.query<{ token_hash: string }>(
@@ -96,7 +123,15 @@ test('a second run removes nothing and is safe', async () => {
 
   const counts = await cleanup(pool, NOW)
 
-  expect(counts).toEqual({ sessions: 0, loginAttempts: 0, rateLimits: 0, notifications: 0 })
+  expect(counts).toEqual({
+    sessions: 0,
+    loginAttempts: 0,
+    rateLimits: 0,
+    notifications: 0,
+    helpPosts: 0,
+    playerMarks: 0,
+    changeRecord: 0,
+  })
 })
 
 test('leaves another person\'s rows alone when only some are old', async () => {

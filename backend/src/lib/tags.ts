@@ -3,8 +3,16 @@
 const VALID = /^[0289PYLQGRJCUV]{3,15}$/
 
 export function normaliseTag(input: string): string | null {
-  const cleaned = input
-    .trim()
+  let value = input.trim()
+
+  // A tag in a URL arrives percent-encoded (%23QPGPQ0RP); read it once.
+  try {
+    value = decodeURIComponent(value)
+  } catch {
+    // A stray % is not a tag character; validation below refuses it.
+  }
+
+  const cleaned = value
     .toUpperCase()
     .replace(/O/g, '0')
     .replace(/^#/, '')

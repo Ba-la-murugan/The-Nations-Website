@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { createApp } from '../src/app.ts'
 import { migrate } from '../src/migrations.ts'
 import { createSession } from '../src/auth/sessions.ts'
+import { randomUUID } from 'node:crypto'
 import { createTestPool, emptyDatabase } from './helpers.ts'
 
 let pool: Pool
@@ -169,4 +170,95 @@ test('a change must come from the site address when PUBLIC_URL is set', async ()
     body: JSON.stringify({ title: 'No', text: 'No.' }),
   })
   expect(wrong.status).toBe(403)
+})
+
+const HOME = '#QPGPQ0RP'
+
+function clashStub(matches: boolean) {
+  return {
+    getClan: async (tag: string) => ({ tag, name: 'Blast', members: 40, warLeague: null }),
+    getClanMembers: async () => ({ name: 'Blast', members: [] }),
+    getCurrentWar: async () => ({ state: 'notInWar' as const, endTime: null }),
+    getWarLog: async () => [],
+    getPlayer: async (tag: string) => ({
+      tag,
+      name: 'Ada',
+      townHall: 16,
+      clanTag: HOME,
+      clanName: 'Blast',
+      role: 'coLeader',
+    }),
+    verifyPlayerToken: async () => matches,
+  }
+}
+
+test('a proven Clash account gives the game level, and a wrong token is refused', async () => {
+  const app = createApp(pool, {
+    servePages: false,
+    config: { homeClanTags: [HOME] },
+    clash: clashStub(true),
+  })
+  const someone = await person()
+
+  const linked = await app.request('/api/me/accounts', {
+    method: 'POST',
+    headers: { Cookie: someone.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tag: 'P0PYQ8R2', token: 'in-game-token' }),
+  })
+  expect(linked.status).toBe(200)
+
+  const accounts = await app.request('/api/me/accounts', { headers: { Cookie: someone.cookie } })
+  expect(await accounts.json()).toMatchObject({
+    accounts: [{ tag: '#P0PYQ8R2', primary: true, townHall: 16 }],
+  })
+
+  const me = await app.request('/api/me', { headers: { Cookie: someone.cookie } })
+  expect(await me.json()).toMatchObject({ level: 'co-leader' })
+
+  const other = await person()
+  const refused = await createApp(pool, {
+    servePages: false,
+    config: { homeClanTags: [HOME] },
+    clash: clashStub(false),
+  }).request('/api/me/accounts', {
+    method: 'POST',
+    headers: { Cookie: other.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tag: 'ULLQ8R2Y', token: 'wrong' }),
+  })
+  expect(refused.status).toBe(400)
+})
+
+test('admin pages need Discord two-factor, and a role change is optimistic', async () => {
+  const app = createApp(pool, { servePages: false, config: CONFIG })
+  const admin = await person('admin')
+  const target = await person()
+
+  const changed = await app.request(`/api/admin/roles/${target.id}`, {
+    method: 'PUT',
+    headers: { Cookie: admin.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'rep', currentRole: 'none' }),
+  })
+  expect(changed.status).toBe(200)
+
+  const stale = await app.request(`/api/admin/roles/${target.id}`, {
+    method: 'PUT',
+    headers: { Cookie: admin.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'none', currentRole: 'none' }),
+  })
+  expect(stale.status).toBe(409)
+
+  const noTwoFactor = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name, role) VALUES ($1, $2, $3)', [noTwoFactor, 'No 2FA', 'admin'])
+  const weakToken = await createSession(pool, noTwoFactor, 'discord', false)
+  const blocked = await app.request('/api/admin/users', {
+    headers: { Cookie: `__Host-tn_session=${weakToken}` },
+  })
+  expect(blocked.status).toBe(401)
+  expect(await blocked.json()).toMatchObject({ reason: 'discord-2fa' })
+})
+
+test('hidden leader addresses answer not found to a visitor', async () => {
+  const app = createApp(pool, { servePages: false })
+  const response = await app.request('/api/leaders/players')
+  expect(response.status).toBe(404)
 })

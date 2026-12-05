@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import { createApp } from '../src/app.ts'
 import { migrate } from '../src/migrations.ts'
+import { createSession } from '../src/auth/sessions.ts'
 import { createTestPool, emptyDatabase } from './helpers.ts'
 
 let pool: Pool
@@ -134,4 +136,64 @@ test('logging out ends the session', async () => {
 
   const me = await instance.request('/api/me', { headers: { Cookie: `__Host-tn_session=${session}` } })
   expect(await me.json()).toMatchObject({ loggedIn: false })
+})
+
+test('a second login is linked, and a login that belongs to someone else is refused', async () => {
+  const instance = app()
+
+  const first = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [first, 'Link One'])
+  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'google', 'g-1')", [first])
+  const firstSession = await createSession(pool, first, 'google', false)
+
+  const start = await instance.request('/api/auth/discord/start?link=1', {
+    headers: { Cookie: `__Host-tn_session=${firstSession}` },
+  })
+  expect(start.status).toBe(302)
+  const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const attempt = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+
+  const linked = await instance.request(`/api/auth/discord/callback?code=abc&state=${encodeURIComponent(state)}`, {
+    headers: { Cookie: `__Host-tn_login=${attempt}` },
+  })
+  expect(linked.headers.get('location')).toBe('/app')
+
+  const logins = await pool.query('SELECT provider FROM logins WHERE person_id = $1 ORDER BY provider', [first])
+  expect(logins.rows.map((row) => row.provider)).toEqual(['discord', 'google'])
+
+  // A second person cannot link the same Discord account.
+  const second = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [second, 'Link Two'])
+  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'google', 'g-2')", [second])
+  const secondSession = await createSession(pool, second, 'google', false)
+
+  const startTwo = await instance.request('/api/auth/discord/start?link=1', {
+    headers: { Cookie: `__Host-tn_session=${secondSession}` },
+  })
+  const stateTwo = new URL(startTwo.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const attemptTwo = cookieValue(startTwo.headers.get('set-cookie'), '__Host-tn_login')
+
+  const refused = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(stateTwo)}`,
+    { headers: { Cookie: `__Host-tn_login=${attemptTwo}` } },
+  )
+  expect(refused.headers.get('location')).toBe('/login?error=1&reason=linked')
+})
+
+test('deleting an account needs a recent login and removes the person', async () => {
+  const instance = app()
+  const id = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [id, 'Delete Me'])
+  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'google', 'g-3')", [id])
+  const session = await createSession(pool, id, 'google', false)
+
+  const response = await instance.request('/api/me', {
+    method: 'DELETE',
+    headers: { Cookie: `__Host-tn_session=${session}`, Origin: 'https://thenations.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: 'DELETE' }),
+  })
+
+  expect(response.status).toBe(200)
+  const left = await pool.query('SELECT 1 FROM people WHERE id = $1', [id])
+  expect(left.rowCount).toBe(0)
 })

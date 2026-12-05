@@ -5,10 +5,15 @@ export type CleanupCounts = {
   loginAttempts: number
   rateLimits: number
   notifications: number
+  helpPosts: number
+  playerMarks: number
+  changeRecord: number
 }
 
-// The once-a-day clean-up (DEC-17): expired sessions and login attempts, rate-limit
-// rows older than a day, and notifications over 30 days old (S18).
+// The once-a-day clean-up (DEC-17, S16, S23, S25): expired sessions and login
+// attempts, rate-limit rows older than a day, notifications over 30 days old,
+// closed Help Desk posts over 12 months old, player marks over 90 days old, and
+// change-record rows over 12 months old.
 export async function cleanup(pool: Pool, now: Date = new Date()): Promise<CleanupCounts> {
   const client = await pool.connect()
 
@@ -30,6 +35,19 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
       `DELETE FROM notifications WHERE created_at < $1::timestamptz - interval '30 days'`,
       [now],
     )
+    const helpPosts = await client.query(
+      `DELETE FROM help_posts
+        WHERE state = 'closed' AND closed_at < $1::timestamptz - interval '12 months'`,
+      [now],
+    )
+    const playerMarks = await client.query(
+      `DELETE FROM player_marks WHERE at < $1::timestamptz - interval '90 days'`,
+      [now],
+    )
+    const changeRecord = await client.query(
+      `DELETE FROM change_record WHERE at < $1::timestamptz - interval '12 months'`,
+      [now],
+    )
 
     await client.query('COMMIT')
 
@@ -38,6 +56,9 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
       loginAttempts: loginAttempts.rowCount ?? 0,
       rateLimits: rateLimits.rowCount ?? 0,
       notifications: notifications.rowCount ?? 0,
+      helpPosts: helpPosts.rowCount ?? 0,
+      playerMarks: playerMarks.rowCount ?? 0,
+      changeRecord: changeRecord.rowCount ?? 0,
     }
   } catch (error) {
     await client.query('ROLLBACK')
