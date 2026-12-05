@@ -1,0 +1,125 @@
+/*
+ * Every colour, size and spacing value the site uses (DEC-23).
+ * Dark values are the old site's own (DESIGN.md); light values are the
+ * approved proposal (R7). Pages and components never invent a value.
+ */
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --color-page: #000000;
+  --color-page-2: #0a0a0c;
+  --color-card: #111114;
+  --color-card-hover: #18181c;
+  --color-border: #222226;
+  --color-border-strong: #3a3a42;
+
+  /* Text */
+  --color-text: #fafafa;
+  --color-muted: #a1a1aa;
+
+  /* Accents */
+  --color-accent: #00e0ff;
+  --color-accent-strong: #67ecff;
+  --color-accent-contrast: #001318;
+  --color-red: #ed0909;
+  --color-red-text: #ff5a5a;
+  --color-green: #adff2f;
+  --color-green-text: #adff2f;
+  --color-blue: #5865f2;
+
+  /* Focus and glows */
+  --color-focus: #00e0ff;
+  --glow-accent: rgb(0 224 255 / 0.3);
+  --glow-red: rgb(237 9 9 / 0.4);
+  --glow-strength: 1;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-page: #fafafa;
+  --color-page-2: #f4f4f5;
+  --color-card: #ffffff;
+  --color-card-hover: #f4f4f5;
+  --color-border: #e4e4e7;
+  --color-border-strong: #c9c9d1;
+
+  --color-text: #09090b;
+  --color-muted: #52525b;
+
+  --color-accent: #06b6d4;
+  --color-accent-strong: #0e7490;
+  --color-accent-contrast: #ffffff;
+  --color-red: #ed0909;
+  --color-red-text: #b91c1c;
+  --color-green: #84cc16;
+  --color-green-text: #3f6212;
+  --color-blue: #4256d4;
+
+  /* #0E7490 measured at 5.13:1 on the light page; #06B6D4 is 2.33:1. */
+  --color-focus: #0e7490;
+  --glow-accent: rgb(6 182 212 / 0.15);
+  --glow-red: rgb(237 9 9 / 0.2);
+  --glow-strength: 0.5;
+}
+
+:root {
+  /* Type scale (SHARED_LOOK.md, DESIGN.md) */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --text-body: 1rem;
+  --leading-body: 1.5rem;
+  --text-body-lg: 1rem;
+  --leading-paragraph: 1.75rem;
+  --text-page-title: 2rem;
+  --leading-page-title: 2.5rem;
+  --text-page-title-sm: 1.75rem;
+  --text-section: 1.5rem;
+  --leading-section: 2rem;
+  --text-subsection: 1.25rem;
+  --leading-subsection: 1.75rem;
+  --text-card-title: 1rem;
+  --text-card: 0.875rem;
+  --text-small: 0.75rem;
+  --leading-small: 1.125rem;
+  --text-footer: 0.875rem;
+  --leading-footer: 1.5rem;
+  --text-landing: 3.5rem;
+  --text-label: 0.75rem;
+  --text-nav: 0.875rem;
+  --text-docs-search: 0.8125rem;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-18: 4.5rem;
+  --space-24: 6rem;
+
+  /* Layout */
+  --page-max: 72rem;
+  --docs-menu: 17rem;
+  --docs-reading: 43rem;
+  --docs-on-page: 16rem;
+  --top-bar: 4rem;
+  --radius-card: 0.75rem;
+  --radius-pill: 9999px;
+  --border-width: 1px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 420ms;
+  --duration-reveal: 560ms;
+}

@@ -1,0 +1,120 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Bell, CheckCheck } from 'lucide-react'
+import { AppLayout } from '../../components/AppLayout'
+import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
+import { api, ApiFailure } from '../../lib/api'
+import { useApi } from '../../lib/useApi'
+import { timeAgo } from '../../lib/format'
+import type { NotificationSettings, Notifications } from '../../lib/types'
+
+const KINDS: Array<{ key: string; label: string }> = [
+  { key: 'cwl-open', label: 'A CWL clan opened' },
+  { key: 'announcement', label: 'New announcement' },
+  { key: 'role', label: 'Your role changed' },
+  { key: 'upgrade', label: 'Upgrade finished' },
+  { key: 'help', label: 'Help Desk answers' },
+]
+
+export function NotificationsPage() {
+  const [page, setPage] = useState(1)
+  const list = useApi<Notifications>(`/api/notifications?page=${page}`, [page])
+  const settings = useApi<{ settings: NotificationSettings }>('/api/notifications/settings')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  async function markAll() {
+    setBusy(true)
+    setMessage(null)
+    try {
+      await api('/api/notifications/read', { method: 'POST', body: { all: true } })
+      list.reload()
+      setMessage('All notifications marked as read.')
+    } catch (error) {
+      setMessage(error instanceof ApiFailure ? error.message : 'Something went wrong.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggle(kind: string, on: boolean) {
+    setBusy(true)
+    setMessage(null)
+    try {
+      await api('/api/notifications/settings', { method: 'PUT', body: { kind, on } })
+      settings.reload()
+    } catch (error) {
+      setMessage(error instanceof ApiFailure ? error.message : 'Something went wrong.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AppLayout>
+      <div className="page" style={{ maxWidth: '48rem' }}>
+        <PageHeader eyebrow="Notifications" title="Your notifications" lede="Newest first, kept for 30 days." />
+
+        {message ? <p className="hint" role="status" style={{ marginBottom: 'var(--space-4)' }}>{message}</p> : null}
+
+        <div className="row row--between" style={{ marginBottom: 'var(--space-4)' }}>
+          <span className="hint">{list.data ? `${list.data.unread} not read` : 'Loading'}</span>
+          <button type="button" className="button button--small" onClick={() => void markAll()} disabled={busy || !list.data?.unread}>
+            <CheckCheck size={15} aria-hidden="true" />
+            Mark all as read
+          </button>
+        </div>
+
+        {list.loading && !list.data ? <LoadingBlock label="Loading notifications" rows={3} /> : null}
+        {list.error ? <ErrorState error={list.error} onRetry={list.reload} /> : null}
+        {list.data && list.data.items.length === 0 ? <EmptyState title="Nothing here yet.">Notifications arrive when something happens.</EmptyState> : null}
+
+        <div className="stack">
+          {(list.data?.items ?? []).map((item) => (
+            <article key={item.id} className="card" style={{ opacity: item.read ? 0.75 : 1 }}>
+              <div className="row row--between" style={{ alignItems: 'baseline' }}>
+                <div className="row">
+                  <Bell size={15} aria-hidden="true" style={{ color: item.read ? 'var(--color-muted)' : 'var(--color-accent)' }} />
+                  <span>{item.body}</span>
+                </div>
+                {item.read ? <Pill tone="muted">Read</Pill> : <Pill tone="accent">New</Pill>}
+              </div>
+              <p className="hint" style={{ marginTop: 'var(--space-2)' }}>
+                {timeAgo(item.createdAt)}
+                {item.link ? <> · <Link to={item.link}>Open</Link></> : null}
+              </p>
+            </article>
+          ))}
+        </div>
+
+        {list.data ? (
+          <div className="row row--between" style={{ marginTop: 'var(--space-6)' }}>
+            <button type="button" className="button button--small" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1}>
+              Newer
+            </button>
+            <span className="hint">Page {page}</span>
+            <button type="button" className="button button--small" onClick={() => setPage((value) => value + 1)} disabled={!list.data.hasMore}>
+              Older
+            </button>
+          </div>
+        ) : null}
+
+        <section className="section">
+          <h2>Settings</h2>
+          <p className="hint">Every kind is on by default. Turning one off stops new notifications of that kind.</p>
+          <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
+            {KINDS.map((kind) => {
+              const on = settings.data?.settings[kind.key] ?? true
+              return (
+                <label key={kind.key} className="card row row--between" style={{ cursor: 'pointer' }}>
+                  <span>{kind.label}</span>
+                  <input type="checkbox" checked={on} disabled={busy} onChange={(event) => void toggle(kind.key, event.target.checked)} />
+                </label>
+              )
+            })}
+          </div>
+        </section>
+      </div>
+    </AppLayout>
+  )
+}

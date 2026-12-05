@@ -1,0 +1,85 @@
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ApiFailure, api } from './api'
+
+// GET /api/me (S19). It answers for a visitor too, so the shell always knows
+// whether to show "Log in" or "Dashboard".
+export type Viewer = {
+  loggedIn: boolean
+  displayName: string | null
+  pictureUrl: string | null
+  level: 'guest' | 'member' | 'co-leader' | 'rep' | 'admin' | 'owner'
+  role: 'none' | 'rep' | 'admin' | 'owner'
+  cwlTeam: boolean
+  recentLogin: boolean
+  discordTwoFactor: boolean
+  unreadNotifications: number
+}
+
+type SessionContextValue = {
+  viewer: Viewer | null
+  loading: boolean
+  error: ApiFailure | null
+  reload: () => void
+}
+
+const SessionContext = createContext<SessionContextValue | null>(null)
+
+export const VISITOR: Viewer = {
+  loggedIn: false,
+  displayName: null,
+  pictureUrl: null,
+  level: 'guest',
+  role: 'none',
+  cwlTeam: false,
+  recentLogin: false,
+  discordTwoFactor: false,
+  unreadNotifications: 0,
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [viewer, setViewer] = useState<Viewer | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<ApiFailure | null>(null)
+  const [nonce, setNonce] = useState(0)
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    setLoading(true)
+    api<Viewer>('/api/me')
+      .then((result) => {
+        if (!mounted.current) return
+        setViewer(result)
+        setError(null)
+      })
+      .catch((caught) => {
+        if (!mounted.current) return
+        setError(caught instanceof ApiFailure ? caught : new ApiFailure('Something went wrong.', 0))
+        setViewer(VISITOR)
+      })
+      .finally(() => {
+        if (mounted.current) setLoading(false)
+      })
+  }, [nonce])
+
+  return (
+    <SessionContext.Provider
+      value={{ viewer, loading, error, reload: () => setNonce((value) => value + 1) }}
+    >
+      {children}
+    </SessionContext.Provider>
+  )
+}
+
+export function useSession(): SessionContextValue {
+  const value = useContext(SessionContext)
+  if (!value) throw new Error('useSession must be inside SessionProvider')
+  return value
+}
