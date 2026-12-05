@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, ClipboardList, Hammer, LifeBuoy, Megaphone, UserRound } from 'lucide-react'
 import { EmptyState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { AppLayout } from '../../components/AppLayout'
+import { InstallPrompt } from '../../components/InstallPrompt'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { formatDateTime, levelLabel } from '../../lib/format'
@@ -79,6 +80,8 @@ export function DashboardPage() {
             </div>
           ) : null}
         </section>
+
+        <InstallPrompt />
       </div>
     </AppLayout>
   )

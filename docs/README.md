@@ -10,5 +10,6 @@ code does today.
 | [The server](server.md) | Settings, endpoints, headers, caching and startup checks |
 | [The database](database.md) | Schemas, local SQL, migrations and the test database |
 | [The build and checks](ci.md) | What GitHub runs on every push, and how a deploy starts |
+| [Deploying and recovering](deploy.md) | Release, rollback, health checks and a scratch restore |
 
 More pages are added as the features land.
