@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Activity, Shield, Users } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
 import { RequireLevel } from '../../components/gates'
@@ -223,14 +224,14 @@ export function AdminHelpPage() {
           {data && data.items.length === 0 ? <EmptyState title="Nothing here yet." /> : null}
           <div className="stack">
             {(data?.items ?? []).map((post) => (
-              <a key={post.id} href={`/app/help/${post.number}`} className="card card--interactive">
+              <Link key={post.id} to={`/app/help/${post.number}`} className="card card--interactive">
                 <div className="row row--between">
                   <strong>#{post.number}</strong>
                   <Pill tone={post.state === 'open' ? 'green' : 'muted'}>{post.state}</Pill>
                 </div>
                 <p className="card-text" style={{ marginTop: 'var(--space-2)' }}>{post.body.slice(0, 120)}</p>
                 <p className="hint">{formatDateTime(post.createdAt)}</p>
-              </a>
+              </Link>
             ))}
           </div>
         </div>
