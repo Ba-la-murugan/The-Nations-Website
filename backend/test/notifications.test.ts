@@ -65,6 +65,13 @@ test('the month and the text follow S21', () => {
   expect(openedText(row({ clanName: 'x'.repeat(200) })).length).toBe(120)
 })
 
+test('a board name with line breaks or control characters stays one plain line', () => {
+  const text = openedText(row({ clanName: 'Nations\n\tOne\u0007  Two', league: 'Champion\n2' }))
+
+  expect(text).toBe('Nations One Two (Champion 2) is open: 3 spots.')
+  expect(text).not.toMatch(/[\u0000-\u001f\u007f]/)
+})
+
 test('a clan that just opened notifies every Member and above', async () => {
   await seedPeople()
 

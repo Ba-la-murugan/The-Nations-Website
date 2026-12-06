@@ -25,8 +25,17 @@ export function cwlMonth(now: Date): string {
   return now.toISOString().slice(0, 7)
 }
 
+// S21: the text is plain, one line, at most 120 characters. A clan's name comes
+// from the board, so control characters and line breaks are removed here rather
+// than trusted.
+function clean(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
 export function openedText(row: BoardRow): string {
-  const text = `${row.clanName} (${row.league}) is open: ${row.freeSpots} ${row.freeSpots === 1 ? 'spot' : 'spots'}.`
+  const spots = Number.isFinite(row.freeSpots) ? Math.max(0, Math.floor(row.freeSpots)) : 0
+  const text = `${clean(row.clanName)} (${clean(row.league)}) is open: ${spots} ${spots === 1 ? 'spot' : 'spots'}.`
   return text.slice(0, TEXT_LIMIT)
 }
 

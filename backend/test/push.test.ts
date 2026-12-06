@@ -181,12 +181,13 @@ describe('sending', () => {
   }
 
   test('a 201 is a sent message, with the Web Push headers', async () => {
-    const seen: { url: string; headers: Record<string, string>; body: Uint8Array }[] = []
+    const seen: { url: string; headers: Record<string, string>; body: Uint8Array; redirect?: RequestRedirect }[] = []
     const fake = (async (url: string, init: RequestInit) => {
       seen.push({
         url,
         headers: init.headers as Record<string, string>,
         body: init.body as Uint8Array,
+        redirect: init.redirect,
       })
       return new Response(null, { status: 201 })
     }) as unknown as typeof fetch
@@ -199,6 +200,8 @@ describe('sending', () => {
     expect(seen[0]?.headers.Authorization.startsWith('vapid t=')).toBe(true)
     expect(seen[0]?.headers.TTL).toBe('86400')
     expect(seen[0]?.body.length).toBeGreaterThan(86)
+    // A redirect must never carry the message to another address.
+    expect(seen[0]?.redirect).toBe('error')
   })
 
   test('404 and 410 mean the device is gone; a 500 or a bad key is a failure', async () => {

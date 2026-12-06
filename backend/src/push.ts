@@ -185,6 +185,9 @@ export async function sendPush(
       },
       body: new Uint8Array(body),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      // The address is already on the allowlist, and a redirect must never take
+      // the message somewhere else (SECURITY T20).
+      redirect: 'error',
     })
 
     if (response.status === 404 || response.status === 410) return 'gone'
