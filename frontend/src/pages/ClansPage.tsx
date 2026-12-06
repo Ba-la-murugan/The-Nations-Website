@@ -42,7 +42,7 @@ function CopyTag({ tag }: { tag: string }) {
           window.setTimeout(() => setCopied(false), 1600)
         })
       }}
-      aria-label={`Copy the clan tag ${tag}`}
+      aria-label={copied ? `Copied ${tag}` : `Copy tag ${tag}`}
     >
       {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
       {copied ? 'Copied' : 'Copy tag'}

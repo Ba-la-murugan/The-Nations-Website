@@ -55,7 +55,7 @@ body {
 }
 
 ::selection {
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   color: var(--color-accent-contrast);
 }
 
@@ -102,7 +102,7 @@ a {
 }
 
 a:hover {
-  color: var(--color-accent);
+  color: var(--color-accent-hover);
   text-decoration: underline;
 }
 
@@ -191,7 +191,7 @@ hr {
   transform: translateY(-200%);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-pill);
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   color: var(--color-accent-contrast);
   font-weight: 600;
   transition: transform var(--duration-base) var(--ease-out);
@@ -408,7 +408,7 @@ a.card:focus-visible {
 
 .button:hover {
   border-color: var(--color-accent);
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   text-decoration: none;
 }
 
@@ -417,15 +417,15 @@ a.card:focus-visible {
 }
 
 .button--primary {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+  border-color: var(--color-accent-solid);
+  background: var(--color-accent-solid);
   color: var(--color-accent-contrast);
   font-weight: 600;
 }
 
 .button--primary:hover {
-  background: var(--color-accent-strong);
-  border-color: var(--color-accent-strong);
+  background: var(--color-accent-solid-hover);
+  border-color: var(--color-accent-solid-hover);
   color: var(--color-accent-contrast);
 }
 
@@ -610,7 +610,7 @@ a.card:focus-visible {
   height: 1.9rem;
   border: 1px solid var(--color-accent);
   border-radius: 0.5rem;
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   box-shadow: 0 0 calc(12px * var(--glow-strength)) var(--glow-accent);
 }
 
@@ -776,7 +776,7 @@ a.card:focus-visible {
   display: inline-block;
   vertical-align: -0.12em;
   margin: 0 0.15em;
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   filter: drop-shadow(0 0 calc(10px * var(--glow-strength)) var(--glow-accent));
 }
 
@@ -912,7 +912,7 @@ a.card:focus-visible {
 }
 
 .docs__on-page a:hover {
-  color: var(--color-accent);
+  color: var(--color-accent-hover);
 }
 
 .docs__subbar {

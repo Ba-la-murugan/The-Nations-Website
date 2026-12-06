@@ -15,7 +15,7 @@ export function CodePage() {
           <Reveal key={rule.number} delay={index * 70}>
             <article className="card card--glow" aria-labelledby={`rule-${rule.number}`}>
               <div className="row row--between">
-                <span className="stat__value tabular" style={{ color: 'var(--color-accent)' }}>
+                <span className="stat__value tabular" style={{ color: 'var(--color-accent-strong)' }}>
                   {rule.number}
                 </span>
                 <Pill tone="accent">Mandatory</Pill>

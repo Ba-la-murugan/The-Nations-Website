@@ -30,11 +30,15 @@ const PAIRS: Array<[string, string, string]> = [
   ['dark', '#00e0ff', '#000000'],
   ['dark', '#ff5a5a', '#111114'],
   ['dark', '#adff2f', '#111114'],
+  ['dark', '#001318', '#00e0ff'],
   ['light', '#09090b', '#fafafa'],
   ['light', '#52525b', '#ffffff'],
   ['light', '#0e7490', '#fafafa'],
+  ['light', '#0e7490', '#ffffff'],
+  ['light', '#0b5c73', '#fafafa'],
   ['light', '#b91c1c', '#ffffff'],
   ['light', '#3f6212', '#ffffff'],
+  ['light', '#ffffff', '#0e7490'],
 ]
 
 for (const [theme, foreground, background] of PAIRS) {

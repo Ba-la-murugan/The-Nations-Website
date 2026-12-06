@@ -23,6 +23,9 @@
   /* Accents */
   --color-accent: #00e0ff;
   --color-accent-strong: #67ecff;
+  --color-accent-hover: #00e0ff;
+  --color-accent-solid: #00e0ff;
+  --color-accent-solid-hover: #67ecff;
   --color-accent-contrast: #001318;
   --color-red: #ed0909;
   --color-red-text: #ff5a5a;
@@ -52,6 +55,9 @@
 
   --color-accent: #06b6d4;
   --color-accent-strong: #0e7490;
+  --color-accent-hover: #0b5c73;
+  --color-accent-solid: #0e7490;
+  --color-accent-solid-hover: #0b5c73;
   --color-accent-contrast: #ffffff;
   --color-red: #ed0909;
   --color-red-text: #b91c1c;

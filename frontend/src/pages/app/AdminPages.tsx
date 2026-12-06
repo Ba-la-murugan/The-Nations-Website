@@ -254,7 +254,7 @@ export function AdminRecordPage() {
           {loading && !data ? <p className="hint">Loading the record.</p> : null}
           {error ? <p className="state state--error">{error.message}</p> : null}
           {data && data.rows.length === 0 ? <EmptyState title="No changes recorded yet." /> : null}
-          <div className="card" style={{ overflowX: 'auto' }}>
+          <div className="card" style={{ overflowX: 'auto' }} role="region" aria-label="Change record" tabIndex={0}>
             <table className="prose" style={{ width: '100%' }}>
               <thead>
                 <tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Fields</th></tr>
