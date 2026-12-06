@@ -53,17 +53,32 @@ export function NotificationsPage() {
     }
 
     let cancelled = false
+    // In development the service worker is not registered, and `ready` would
+    // wait forever. After four seconds the page says plainly that this browser
+    // cannot show notifications yet, instead of leaving a dead button.
+    const timeout = new Promise<null>((resolve) => {
+      window.setTimeout(() => resolve(null), 4000)
+    })
 
-    void navigator.serviceWorker.ready
-      .then((registration) => registration.pushManager.getSubscription())
-      .then((existing) => {
+    void (async () => {
+      try {
+        const registration = await Promise.race([navigator.serviceWorker.ready, timeout])
         if (cancelled) return
+
+        if (!registration) {
+          setPush('unsupported')
+          return
+        }
+
+        const existing = await registration.pushManager.getSubscription()
+        if (cancelled) return
+
         setPushOn(existing !== null)
         setPush('ready')
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setPush('unsupported')
-      })
+      }
+    })()
 
     return () => {
       cancelled = true
