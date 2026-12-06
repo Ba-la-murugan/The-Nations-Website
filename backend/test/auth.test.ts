@@ -197,3 +197,74 @@ test('deleting an account needs a recent login and removes the person', async ()
   const left = await pool.query('SELECT 1 FROM people WHERE id = $1', [id])
   expect(left.rowCount).toBe(0)
 })
+
+test('one person cannot remove another person\'s push subscription', async () => {
+  const instance = app()
+  const owner = randomUUID()
+  const other = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2), ($3, $4)', [
+    owner,
+    'Device Owner',
+    other,
+    'Someone Else',
+  ])
+
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/one-device'
+  await pool.query(
+    `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
+     VALUES ('sub-owner', $1, $2, 'key', 'secret')`,
+    [owner, endpoint],
+  )
+
+  const otherSession = await createSession(pool, other, 'google', false)
+  const removed = await instance.request('/api/push/subscriptions', {
+    method: 'DELETE',
+    headers: {
+      Cookie: `__Host-tn_session=${otherSession}`,
+      Origin: 'https://thenations.test',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ endpoint }),
+  })
+
+  // The answer is plain, and the owner's row is untouched.
+  expect(removed.status).toBe(200)
+  const afterOther = await pool.query<{ person_id: string }>('SELECT person_id FROM push_subscriptions')
+  expect(afterOther.rows).toEqual([{ person_id: owner }])
+
+  const ownerSession = await createSession(pool, owner, 'google', false)
+  const own = await instance.request('/api/push/subscriptions', {
+    method: 'DELETE',
+    headers: {
+      Cookie: `__Host-tn_session=${ownerSession}`,
+      Origin: 'https://thenations.test',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ endpoint }),
+  })
+  expect(own.status).toBe(200)
+  expect((await pool.query('SELECT 1 FROM push_subscriptions')).rowCount).toBe(0)
+})
+
+test('a push subscription is refused when its address is not on the allowlist', async () => {
+  const instance = app()
+  const id = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [id, 'Device Owner'])
+  const session = await createSession(pool, id, 'google', false)
+
+  const response = await instance.request('/api/push/subscriptions', {
+    method: 'POST',
+    headers: {
+      Cookie: `__Host-tn_session=${session}`,
+      Origin: 'https://thenations.test',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      endpoint: 'https://evil.test/push',
+      keys: { p256dh: 'key', auth: 'secret' },
+    }),
+  })
+
+  expect(response.status).toBe(400)
+  expect((await pool.query('SELECT 1 FROM push_subscriptions')).rowCount).toBe(0)
+})
