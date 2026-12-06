@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, CheckCheck } from 'lucide-react'
+import { Bell, BellRing, CheckCheck, Smartphone } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
@@ -16,12 +16,121 @@ const KINDS: Array<{ key: string; label: string }> = [
   { key: 'help', label: 'Help Desk answers' },
 ]
 
+// S21: the key the browser gives the push service is base64url, and the
+// subscription wants bytes.
+function decodeKey(value: string): Uint8Array<ArrayBuffer> {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length))
+
+  for (let index = 0; index < raw.length; index += 1) {
+    bytes[index] = raw.charCodeAt(index)
+  }
+
+  return bytes
+}
+
+function pushSupported(): boolean {
+  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window
+}
+
+type PushState = 'checking' | 'unsupported' | 'ready'
+
 export function NotificationsPage() {
   const [page, setPage] = useState(1)
   const list = useApi<Notifications>(`/api/notifications?page=${page}`, [page])
   const settings = useApi<{ settings: NotificationSettings }>('/api/notifications/settings')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [push, setPush] = useState<PushState>('checking')
+  const [pushOn, setPushOn] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+
+  useEffect(() => {
+    if (!pushSupported()) {
+      setPush('unsupported')
+      return
+    }
+
+    let cancelled = false
+
+    void navigator.serviceWorker.ready
+      .then((registration) => registration.pushManager.getSubscription())
+      .then((existing) => {
+        if (cancelled) return
+        setPushOn(existing !== null)
+        setPush('ready')
+      })
+      .catch(() => {
+        if (!cancelled) setPush('unsupported')
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function turnOnPush() {
+    setPushBusy(true)
+    setMessage(null)
+
+    try {
+      const permission = await Notification.requestPermission()
+
+      if (permission !== 'granted') {
+        setMessage('The browser did not allow notifications. You can allow them in its settings.')
+        return
+      }
+
+      const { key } = await api<{ key: string }>('/api/push/key')
+      const registration = await navigator.serviceWorker.ready
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeKey(key),
+      })
+      const json = subscription.toJSON()
+
+      await api('/api/push/subscriptions', {
+        method: 'POST',
+        body: {
+          endpoint: subscription.endpoint,
+          keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
+        },
+      })
+
+      setPushOn(true)
+      setMessage('Notifications are on for this device.')
+    } catch (error) {
+      setMessage(error instanceof ApiFailure ? error.message : 'Notifications could not be turned on.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function turnOffPush() {
+    setPushBusy(true)
+    setMessage(null)
+
+    try {
+      const registration = await navigator.serviceWorker.ready
+      const subscription = await registration.pushManager.getSubscription()
+
+      if (subscription) {
+        await api('/api/push/subscriptions', {
+          method: 'DELETE',
+          body: { endpoint: subscription.endpoint },
+        })
+        await subscription.unsubscribe()
+      }
+
+      setPushOn(false)
+      setMessage('Notifications are off for this device.')
+    } catch (error) {
+      setMessage(error instanceof ApiFailure ? error.message : 'Notifications could not be turned off.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   async function markAll() {
     setBusy(true)
@@ -98,6 +207,37 @@ export function NotificationsPage() {
             </button>
           </div>
         ) : null}
+
+        <section className="section">
+          <h2>This device</h2>
+          <p className="hint">
+            Notifications also arrive on this device, even when the site is closed. On iPhone and iPad, they work
+            only when the site is installed on the Home Screen.
+          </p>
+          <div className="row" style={{ marginTop: 'var(--space-4)' }}>
+            {pushOn ? (
+              <button type="button" className="button button--small" onClick={() => void turnOffPush()} disabled={pushBusy}>
+                <BellRing size={15} aria-hidden="true" />
+                Turn off notifications on this device
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button button--small"
+                onClick={() => void turnOnPush()}
+                disabled={pushBusy || push !== 'ready'}
+              >
+                <Smartphone size={15} aria-hidden="true" />
+                Turn on notifications on this device
+              </button>
+            )}
+          </div>
+          {push === 'unsupported' ? (
+            <p className="hint" style={{ marginTop: 'var(--space-2)' }}>
+              This browser cannot show notifications from the site. On iPhone and iPad, install the site first.
+            </p>
+          ) : null}
+        </section>
 
         <section className="section">
           <h2>Settings</h2>
