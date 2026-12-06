@@ -24,6 +24,7 @@ export async function emptyDatabase(pool: Pool): Promise<void> {
 
 export async function truncateAll(pool: Pool): Promise<void> {
   await pool.query(
-    'TRUNCATE people, sessions, login_attempts, rate_limits, notifications, change_record CASCADE',
+    `TRUNCATE people, sessions, login_attempts, rate_limits, notifications, change_record,
+              push_subscriptions, notification_events, board_seen CASCADE`,
   )
 }

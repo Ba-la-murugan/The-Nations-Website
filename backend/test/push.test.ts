@@ -1,5 +1,69 @@
-import { expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Pool } from 'pg'
+import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto'
+import {
+  base64UrlToBuffer,
+  bufferToBase64Url,
+  deliverQueued,
+  encryptPayload,
+  sendPush,
+  vapidHeader,
+  type PushKeys,
+} from '../src/push.ts'
 import { pushEndpointAllowed } from '../src/http/routes-me.ts'
+import { createTestPool, emptyDatabase, truncateAll } from './helpers.ts'
+
+const NOW = new Date('2026-12-01T12:00:00.000Z')
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc'
+
+type KeyPair = { publicKey: string; privateKey: string; ecdh: ReturnType<typeof createECDH> }
+
+function newKeyPair(): KeyPair {
+  const ecdh = createECDH('prime256v1')
+  const publicKey = ecdh.generateKeys()
+  return {
+    publicKey: bufferToBase64Url(publicKey),
+    privateKey: bufferToBase64Url(ecdh.getPrivateKey()),
+    ecdh,
+  }
+}
+
+// The device's side of RFC 8291, so the test reads the message back exactly as
+// a browser would.
+function decrypt(
+  body: Buffer,
+  devicePrivateKey: Buffer,
+  auth: Buffer,
+): Buffer {
+  const salt = body.subarray(0, 16)
+  const idLength = body.readUInt8(20)
+  const ephemeral = body.subarray(21, 21 + idLength)
+  const ciphertext = body.subarray(21 + idLength)
+
+  const ecdh = createECDH('prime256v1')
+  ecdh.setPrivateKey(devicePrivateKey)
+  const secret = ecdh.computeSecret(ephemeral)
+  const devicePublic = ecdh.getPublicKey()
+
+  const authInfo = Buffer.concat([Buffer.from('WebPush: info\0', 'binary'), devicePublic, ephemeral])
+  const ikm = Buffer.from(hkdfSync('sha256', secret, auth, authInfo, 32))
+  const key = Buffer.from(
+    hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0', 'binary'), 16),
+  )
+  const nonce = Buffer.from(
+    hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0', 'binary'), 12),
+  )
+
+  const tag = ciphertext.subarray(ciphertext.length - 16)
+  const data = ciphertext.subarray(0, ciphertext.length - 16)
+  const decipher = createDecipheriv('aes-128-gcm', key, nonce)
+  decipher.setAuthTag(tag)
+  const plain = Buffer.concat([decipher.update(data), decipher.final()])
+
+  // The last record ends with the 0x02 delimiter and then the padding.
+  const end = plain.lastIndexOf(0x02)
+  return plain.subarray(0, end === -1 ? plain.length : end)
+}
 
 test('only the real push services pass the allowlist', () => {
   expect(pushEndpointAllowed('https://fcm.googleapis.com/fcm/send/abc')).toBe(true)
@@ -11,4 +75,264 @@ test('only the real push services pass the allowlist', () => {
   expect(pushEndpointAllowed('http://fcm.googleapis.com/fcm/send/abc')).toBe(false)
   expect(pushEndpointAllowed('javascript:alert(1)')).toBe(false)
   expect(pushEndpointAllowed('not a url')).toBe(false)
+})
+
+describe('encryption', () => {
+  test('a device can read back exactly what was sent', () => {
+    const device = newKeyPair()
+    const auth = randomBytes(16)
+    const payload = Buffer.from(JSON.stringify({ title: 'The Nations', body: 'Clan open', link: '/cwl' }))
+
+    const encrypted = encryptPayload(payload, device.publicKey, bufferToBase64Url(auth))
+
+    // RFC 8188's header: 16-byte salt, 4-byte record size, 1-byte key length.
+    expect(encrypted.body.subarray(0, 16).equals(encrypted.salt)).toBe(true)
+    expect(encrypted.body.readUInt32BE(16)).toBe(4096)
+    expect(encrypted.body.readUInt8(20)).toBe(65)
+    expect(encrypted.body[21]).toBe(0x04)
+
+    const plain = decrypt(encrypted.body, device.ecdh.getPrivateKey(), auth)
+    expect(plain.equals(payload)).toBe(true)
+  })
+
+  test('two messages for one device never share a salt or a key', () => {
+    const device = newKeyPair()
+    const auth = randomBytes(16)
+    const payload = Buffer.from('same text')
+
+    const first = encryptPayload(payload, device.publicKey, bufferToBase64Url(auth))
+    const second = encryptPayload(payload, device.publicKey, bufferToBase64Url(auth))
+
+    expect(first.salt.equals(second.salt)).toBe(false)
+    expect(first.ephemeral.equals(second.ephemeral)).toBe(false)
+    expect(first.key.equals(second.key)).toBe(false)
+    expect(first.body.equals(second.body)).toBe(false)
+  })
+
+  test('a malformed device key or auth secret is refused', () => {
+    const device = newKeyPair()
+    const auth = bufferToBase64Url(randomBytes(16))
+
+    expect(() => encryptPayload(Buffer.from('x'), 'not a key', auth)).toThrow()
+    expect(() => encryptPayload(Buffer.from('x'), device.publicKey, bufferToBase64Url(randomBytes(4)))).toThrow()
+  })
+})
+
+describe('signing', () => {
+  const keys: PushKeys = {
+    ...newKeyPair(),
+    subject: 'mailto:leaders@thenations.gg',
+  }
+
+  test('the VAPID JWT carries the service address and can be verified', () => {
+    const header = vapidHeader(keys, ENDPOINT, NOW)
+    expect(header.startsWith('vapid t=')).toBe(true)
+    expect(header).toContain(`, k=${keys.publicKey}`)
+
+    const token = header.slice('vapid t='.length, header.indexOf(', k='))
+    const [head, claims, signature] = token.split('.')
+    expect(head && claims && signature).toBeTruthy()
+
+    const headerJson = JSON.parse(base64UrlToBuffer(head).toString('utf8'))
+    expect(headerJson).toEqual({ typ: 'JWT', alg: 'ES256' })
+
+    const claimsJson = JSON.parse(base64UrlToBuffer(claims).toString('utf8'))
+    expect(claimsJson.aud).toBe('https://fcm.googleapis.com')
+    expect(claimsJson.sub).toBe('mailto:leaders@thenations.gg')
+    expect(claimsJson.exp).toBe(Math.floor(NOW.getTime() / 1000) + 12 * 60 * 60)
+
+    const publicKey = createPublicKey({
+      format: 'jwk',
+      key: {
+        kty: 'EC',
+        crv: 'P-256',
+        x: bufferToBase64Url(base64UrlToBuffer(keys.publicKey).subarray(1, 33)),
+        y: bufferToBase64Url(base64UrlToBuffer(keys.publicKey).subarray(33, 65)),
+      },
+    })
+
+    const good = verify(
+      'sha256',
+      Buffer.from(`${head}.${claims}`),
+      { key: publicKey, dsaEncoding: 'ieee-p1363' },
+      base64UrlToBuffer(signature),
+    )
+    expect(good).toBe(true)
+
+    // A changed claim is no longer signed.
+    const tampered = verify(
+      'sha256',
+      Buffer.from(`${head}.${claims}x`),
+      { key: publicKey, dsaEncoding: 'ieee-p1363' },
+      base64UrlToBuffer(signature),
+    )
+    expect(tampered).toBe(false)
+  })
+})
+
+describe('sending', () => {
+  const keys: PushKeys = { ...newKeyPair(), subject: 'mailto:leaders@thenations.gg' }
+  const device = newKeyPair()
+  const subscription = {
+    id: 'sub-1',
+    endpoint: ENDPOINT,
+    p256dh: device.publicKey,
+    auth: bufferToBase64Url(randomBytes(16)),
+  }
+
+  test('a 201 is a sent message, with the Web Push headers', async () => {
+    const seen: { url: string; headers: Record<string, string>; body: Uint8Array }[] = []
+    const fake = (async (url: string, init: RequestInit) => {
+      seen.push({
+        url,
+        headers: init.headers as Record<string, string>,
+        body: init.body as Uint8Array,
+      })
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch
+
+    const result = await sendPush(keys, subscription, { title: 'The Nations', body: 'Hi', link: '/app' }, fake, NOW)
+
+    expect(result).toBe('sent')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.headers['Content-Encoding']).toBe('aes128gcm')
+    expect(seen[0]?.headers.Authorization.startsWith('vapid t=')).toBe(true)
+    expect(seen[0]?.headers.TTL).toBe('86400')
+    expect(seen[0]?.body.length).toBeGreaterThan(86)
+  })
+
+  test('404 and 410 mean the device is gone; a 500 or a bad key is a failure', async () => {
+    const gone = (async () => new Response(null, { status: 410 })) as unknown as typeof fetch
+    const missing = (async () => new Response(null, { status: 404 })) as unknown as typeof fetch
+    const broken = (async () => new Response(null, { status: 500 })) as unknown as typeof fetch
+    const offline = (async () => {
+      throw new Error('no route')
+    }) as unknown as typeof fetch
+
+    const message = { title: 'The Nations', body: 'Hi', link: '/app' }
+    expect(await sendPush(keys, subscription, message, gone, NOW)).toBe('gone')
+    expect(await sendPush(keys, subscription, message, missing, NOW)).toBe('gone')
+    expect(await sendPush(keys, subscription, message, broken, NOW)).toBe('failed')
+    expect(await sendPush(keys, subscription, message, offline, NOW)).toBe('failed')
+    expect(
+      await sendPush(keys, { ...subscription, p256dh: 'bad' }, message, broken, NOW),
+    ).toBe('failed')
+  })
+})
+
+describe('the delivery queue', () => {
+  let pool: Pool
+  const keys: PushKeys = { ...newKeyPair(), subject: 'mailto:leaders@thenations.gg' }
+  const device = newKeyPair()
+
+  beforeAll(async () => {
+    pool = createTestPool()
+    await emptyDatabase(pool)
+    const { migrate } = await import('../src/migrations.ts')
+    await migrate(pool)
+  })
+
+  beforeEach(async () => {
+    await truncateAll(pool)
+    await pool.query(`INSERT INTO people (id, display_name) VALUES ('person-1', 'Test Person')`)
+    await pool.query(
+      `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
+       VALUES ('sub-1', 'person-1', $1, $2, $3)`,
+      [ENDPOINT, device.publicKey, bufferToBase64Url(randomBytes(16))],
+    )
+  })
+
+  afterAll(async () => {
+    await pool.end()
+  })
+
+  async function notify(id = 'note-1', person = 'person-1') {
+    await pool.query(
+      `INSERT INTO notifications (id, person_id, kind, body, link)
+       VALUES ($1, $2, 'announcement', 'New on Pulse: hello', '/pulse')`,
+      [id, person],
+    )
+  }
+
+  test('a notification queues one delivery for each of the person\'s devices', async () => {
+    await pool.query(
+      `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
+       VALUES ('sub-2', 'person-1', 'https://updates.push.services.mozilla.com/wpush/v2/x', $1, $2)`,
+      [device.publicKey, bufferToBase64Url(randomBytes(16))],
+    )
+    await notify()
+
+    const rows = await pool.query<{ notification_id: string; subscription_id: string }>(
+      'SELECT notification_id, subscription_id FROM push_deliveries ORDER BY subscription_id',
+    )
+    expect(rows.rows.map((row) => row.subscription_id)).toEqual(['sub-1', 'sub-2'])
+    expect(rows.rows.every((row) => row.notification_id === 'note-1')).toBe(true)
+  })
+
+  test('a sent message is done once and marks the device good', async () => {
+    await notify()
+    const fake = (async () => new Response(null, { status: 201 })) as unknown as typeof fetch
+
+    const counts = await deliverQueued(pool, keys, fake, NOW)
+    expect(counts).toEqual({ sent: 1, gone: 0, failed: 0 })
+
+    const delivery = await pool.query<{ attempts: number; done_at: Date | null }>(
+      'SELECT attempts, done_at FROM push_deliveries',
+    )
+    expect(delivery.rows[0]?.attempts).toBe(1)
+    expect(delivery.rows[0]?.done_at).not.toBeNull()
+
+    const again = await deliverQueued(pool, keys, fake, NOW)
+    expect(again).toEqual({ sent: 0, gone: 0, failed: 0 })
+
+    const sub = await pool.query<{ failures: number; last_success_at: Date | null }>(
+      'SELECT failures, last_success_at FROM push_subscriptions',
+    )
+    expect(sub.rows[0]?.failures).toBe(0)
+    expect(sub.rows[0]?.last_success_at).not.toBeNull()
+  })
+
+  test('a gone device is removed with its deliveries', async () => {
+    await notify()
+    const fake = (async () => new Response(null, { status: 410 })) as unknown as typeof fetch
+
+    const counts = await deliverQueued(pool, keys, fake, NOW)
+    expect(counts.gone).toBe(1)
+
+    const subs = await pool.query('SELECT 1 FROM push_subscriptions')
+    expect(subs.rowCount).toBe(0)
+    const deliveries = await pool.query('SELECT 1 FROM push_deliveries')
+    expect(deliveries.rowCount).toBe(0)
+  })
+
+  test('a failure is tried again, at most three times in all', async () => {
+    await notify()
+    const fake = (async () => new Response(null, { status: 503 })) as unknown as typeof fetch
+
+    expect(await deliverQueued(pool, keys, fake, NOW)).toEqual({ sent: 0, gone: 0, failed: 1 })
+    expect(await deliverQueued(pool, keys, fake, NOW)).toEqual({ sent: 0, gone: 0, failed: 1 })
+    expect(await deliverQueued(pool, keys, fake, NOW)).toEqual({ sent: 0, gone: 0, failed: 1 })
+
+    const delivery = await pool.query<{ attempts: number; done_at: Date | null; last_error: string }>(
+      'SELECT attempts, done_at, last_error FROM push_deliveries',
+    )
+    expect(delivery.rows[0]?.attempts).toBe(3)
+    expect(delivery.rows[0]?.done_at).not.toBeNull()
+    expect(delivery.rows[0]?.last_error).toBe('failed')
+
+    // Nothing is tried a fourth time.
+    expect(await deliverQueued(pool, keys, fake, NOW)).toEqual({ sent: 0, gone: 0, failed: 0 })
+
+    const sub = await pool.query<{ failures: number }>('SELECT failures FROM push_subscriptions')
+    expect(sub.rows[0]?.failures).toBe(3)
+  })
+
+  test('without keys nothing is sent and nothing is marked done', async () => {
+    await notify()
+    const fake = vi.fn() as unknown as typeof fetch
+
+    expect(await deliverQueued(pool, null, fake, NOW)).toEqual({ sent: 0, gone: 0, failed: 0 })
+    const delivery = await pool.query<{ attempts: number }>('SELECT attempts FROM push_deliveries')
+    expect(delivery.rows[0]?.attempts).toBe(0)
+  })
 })
