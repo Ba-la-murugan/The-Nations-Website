@@ -6,6 +6,12 @@ type InstallEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
+// S22: iPhones and iPads get the Share steps instead of a button. Only Safari's
+// browser offers the Home Screen install there.
+export function iosDevice(userAgent: string): boolean {
+  return /iPad|iPhone|iPod/.test(userAgent) && !/CriOS|FxiOS/.test(userAgent)
+}
+
 // S22: the install prompt in the dashboard. It appears only when the browser
 // offers it, hides once installed, and stays hidden for the visit after "Not
 // now". iPhones and iPads get the Share steps instead of a button.
@@ -24,10 +30,7 @@ export function InstallPrompt() {
     (window.matchMedia?.('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true)
 
-  const isIos =
-    typeof navigator !== 'undefined' &&
-    /iPad|iPhone|iPod/.test(navigator.userAgent) &&
-    !/CriOS|FxiOS/.test(navigator.userAgent)
+  const isIos = typeof navigator !== 'undefined' && iosDevice(navigator.userAgent)
 
   useEffect(() => {
     const onPrompt = (raw: Event) => {
