@@ -26,7 +26,7 @@ try {
     console.log(`migrations applied: ${applied.join(', ')}`)
   }
 
-  startJob(pool)
+  startJob(pool, { push: config.push })
 
   // The game's data goes through the RoyaleAPI proxy (C3). Without a key the
   // public pages say live data is unavailable instead of inventing numbers.
