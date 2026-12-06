@@ -149,10 +149,14 @@ export function encryptPayload(
 // S21's text rules: plain text, at most 120 characters, and a link that stays
 // on the site.
 export function pushMessage(body: string, link: string | null): { title: string; body: string; link: string } {
+  // A protocol-relative address (`//evil.test`) also starts with a slash, so
+  // both checks are needed for the link to stay on the site.
+  const safe = link && link.startsWith('/') && !link.startsWith('//') ? link : '/app'
+
   return {
     title: 'The Nations',
     body: body.slice(0, 120),
-    link: link && link.startsWith('/') ? link : '/app',
+    link: safe,
   }
 }
 

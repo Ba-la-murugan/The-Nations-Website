@@ -6,6 +6,7 @@ import {
   bufferToBase64Url,
   deliverQueued,
   encryptPayload,
+  pushMessage,
   sendPush,
   vapidHeader,
   type PushKeys,
@@ -75,6 +76,22 @@ test('only the real push services pass the allowlist', () => {
   expect(pushEndpointAllowed('http://fcm.googleapis.com/fcm/send/abc')).toBe(false)
   expect(pushEndpointAllowed('javascript:alert(1)')).toBe(false)
   expect(pushEndpointAllowed('not a url')).toBe(false)
+})
+
+describe('the message text', () => {
+  test('it is plain, at most 120 characters, and stays on the site', () => {
+    const message = pushMessage('x'.repeat(200), '/pulse')
+
+    expect(message.title).toBe('The Nations')
+    expect(message.body.length).toBe(120)
+    expect(message.link).toBe('/pulse')
+  })
+
+  test('a link that is not the site\'s own becomes the dashboard', () => {
+    expect(pushMessage('Hi', 'https://evil.test/phish').link).toBe('/app')
+    expect(pushMessage('Hi', '//evil.test').link).toBe('/app')
+    expect(pushMessage('Hi', null).link).toBe('/app')
+  })
 })
 
 describe('encryption', () => {

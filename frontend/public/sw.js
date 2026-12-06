@@ -61,7 +61,10 @@ self.addEventListener('push', (event) => {
   const payload = event.data.json()
   const title = typeof payload.title === 'string' ? payload.title.slice(0, 80) : 'The Nations'
   const body = typeof payload.body === 'string' ? payload.body.slice(0, 120) : ''
-  const link = typeof payload.link === 'string' && payload.link.startsWith('/') ? payload.link : '/app'
+  const link =
+    typeof payload.link === 'string' && payload.link.startsWith('/') && !payload.link.startsWith('//')
+      ? payload.link
+      : '/app'
 
   event.waitUntil(
     self.registration.showNotification(title, {

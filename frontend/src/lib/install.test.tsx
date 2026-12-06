@@ -79,6 +79,8 @@ describe('the service worker', () => {
     expect(serviceWorker).toContain('showNotification')
     expect(serviceWorker).toContain("self.addEventListener('notificationclick'")
     expect(serviceWorker).toContain('openWindow')
+    // A protocol-relative link is not one of the site's own pages.
+    expect(serviceWorker).toContain("!payload.link.startsWith('//')")
   })
 })
 
