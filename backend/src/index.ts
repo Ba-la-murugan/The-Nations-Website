@@ -5,6 +5,7 @@ import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { createClashClient } from './clash/client.ts'
 import { createPool } from './db.ts'
+import { readBoardSnapshot } from './data/botdb.ts'
 import { startJob } from './job.ts'
 import { migrate } from './migrations.ts'
 
@@ -26,7 +27,7 @@ try {
     console.log(`migrations applied: ${applied.join(', ')}`)
   }
 
-  startJob(pool, { push: config.push })
+  startJob(pool, { push: config.push, board: () => readBoardSnapshot(pool) })
 
   // The game's data goes through the RoyaleAPI proxy (C3). Without a key the
   // public pages say live data is unavailable instead of inventing numbers.
