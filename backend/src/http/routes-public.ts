@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import type { Env } from '../app.ts'
 import { defineRoute } from './routes.ts'
 import { homeClanData } from '../clash/home.ts'
+import { readBases, readBoard, readPublicCommands } from '../data/botdb.ts'
 import type { Services } from '../services.ts'
 import { HttpError } from './errors.ts'
 
@@ -64,14 +65,45 @@ export function registerPublicRoutes(app: Hono<Env>, pool: Pool, services: Servi
     })
   })
 
-  // The bot's tables arrive at T-P6-00 and T-P7-00. Until the owner confirms the
-  // column names, every bot page answers "not available" instead of guessing.
-  const botUnavailable = () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
-  }
+  defineRoute(app, 'GET', '/api/members/board', async (c) => {
+    const board = await readBoard(pool)
+    return c.json(board)
+  })
 
-  defineRoute(app, 'GET', '/api/members/board', () => botUnavailable())
-  defineRoute(app, 'GET', '/api/members/bases', () => botUnavailable())
-  defineRoute(app, 'GET', '/api/members/which-clan', () => botUnavailable())
-  defineRoute(app, 'GET', '/api/members/commands', () => botUnavailable())
+  defineRoute(app, 'GET', '/api/members/bases', async (c) => {
+    const links = await readBases(pool)
+    return c.json({ links })
+  })
+
+  defineRoute(app, 'GET', '/api/members/which-clan', async (c) => {
+    const rawTh = c.req.query('th')
+    const townHall = rawTh === undefined ? 18 : Number(rawTh)
+    if (!Number.isInteger(townHall) || townHall < 8 || townHall > 30) {
+      throw new HttpError(400, 'Town Hall level must be between 8 and 30.')
+    }
+
+    const [board, guide] = await Promise.all([
+      readBoard(pool),
+      pool.query<{ league: string; town_hall: number }>(
+        'SELECT league, town_hall FROM cwl_guide ORDER BY league, town_hall',
+      ),
+    ])
+
+    const hasRule = guide.rows.length > 0
+    const matchingLeagues = [
+      ...new Set(guide.rows.filter((row) => row.town_hall === townHall).map((row) => row.league)),
+    ]
+
+    const leagues = matchingLeagues.map((league) => ({
+      league,
+      clans: board.rows.filter((row) => row.league === league && row.state === 'open'),
+    }))
+
+    return c.json({ townHall, hasRule, leagues })
+  })
+
+  defineRoute(app, 'GET', '/api/members/commands', async (c) => {
+    const data = await readPublicCommands(pool)
+    return c.json(data)
+  })
 }

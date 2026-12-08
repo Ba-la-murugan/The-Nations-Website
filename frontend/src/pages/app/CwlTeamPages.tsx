@@ -29,6 +29,7 @@ export function CwlBotPage() {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [linkDrafts, setLinkDrafts] = useState<Record<number, string>>({})
   const [newCommand, setNewCommand] = useState({ name: '', reply: '', audience: 'everyone' as 'everyone' | 'admins' })
 
   async function saveText(name: string) {
@@ -51,6 +52,34 @@ export function CwlBotPage() {
     try {
       await api(`/api/cwl-team/bot/texts/${encodeURIComponent(name)}`, { method: 'DELETE' })
       setMessage('Back to the starting text.')
+      reload()
+    } catch (caught) {
+      setMessage(caught instanceof ApiFailure ? caught.message : 'Something went wrong.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveLink(level: number) {
+    setBusy(true)
+    setMessage(null)
+    try {
+      await api(`/api/cwl-team/bot/links/${level}`, { method: 'PUT', body: { url: linkDrafts[level] ?? '' } })
+      setMessage(`Saved Town Hall ${level} link. The bot uses it within a minute.`)
+      reload()
+    } catch (caught) {
+      setMessage(caught instanceof ApiFailure ? caught.message : 'Something went wrong.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resetLink(level: number) {
+    setBusy(true)
+    setMessage(null)
+    try {
+      await api(`/api/cwl-team/bot/links/${level}`, { method: 'DELETE' })
+      setMessage(`Town Hall ${level} is back to the starting link.`)
       reload()
     } catch (caught) {
       setMessage(caught instanceof ApiFailure ? caught.message : 'Something went wrong.')
@@ -139,12 +168,31 @@ export function CwlBotPage() {
                 {data.links.length === 0 ? <EmptyState title="No base links are set up yet." /> : null}
                 <div className="stack">
                   {data.links.map((link) => (
-                    <div key={link.level} className="card row row--between">
-                      <div>
+                    <div key={link.level} className="card stack">
+                      <div className="row row--between">
                         <strong>Town Hall {link.level}</strong>
-                        <p className="hint">{link.saved ?? link.starting ?? 'No link'}</p>
+                        <Pill tone={link.saved ? 'accent' : 'muted'}>{link.saved ? 'Saved' : 'Starting link'}</Pill>
                       </div>
-                      <Pill tone={link.saved ? 'accent' : 'muted'}>{link.saved ? 'Saved' : 'Starting link'}</Pill>
+                      <input
+                        className="input"
+                        type="url"
+                        aria-label={`Town Hall ${link.level} base link`}
+                        value={linkDrafts[link.level] ?? link.saved ?? link.starting ?? ''}
+                        onChange={(event) => setLinkDrafts((value) => ({ ...value, [link.level]: event.target.value }))}
+                        maxLength={300}
+                        disabled={!data.writable}
+                      />
+                      {link.changedAt ? <span className="hint">Last changed {formatDateTime(link.changedAt)}</span> : null}
+                      {data.writable ? (
+                        <div className="row">
+                          <button type="button" className="button button--small button--primary" onClick={() => void saveLink(link.level)} disabled={busy}>
+                            <Save size={14} aria-hidden="true" /> Save
+                          </button>
+                          <button type="button" className="button button--small" onClick={() => void resetLink(link.level)} disabled={busy || !link.saved}>
+                            <Trash2 size={14} aria-hidden="true" /> Back to starting link
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>

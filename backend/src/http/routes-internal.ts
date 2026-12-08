@@ -4,9 +4,21 @@ import type { Env } from '../app.ts'
 import { defineRoute } from './routes.ts'
 import { readJson } from './body.ts'
 import { HttpError } from './errors.ts'
-import { choose, integer, list, object } from './validate.ts'
+import { choose, integer, list, object, text } from './validate.ts'
 import type { Services } from '../services.ts'
 import { isFresh, readCache, writeCache } from '../data/cache.ts'
+import {
+  createBotCommand,
+  deleteBotCommand,
+  readBotAdmin,
+  resetBotLink,
+  resetBotText,
+  saveBotLink,
+  saveBotText,
+  updateBotCommand,
+} from '../data/botdb.ts'
+import { pathParam } from './params.ts'
+import { record } from './routes-me.ts'
 import type { WarLogEntry } from '../clash/client.ts'
 
 const LEAGUES = ['Master 1', 'Master 2', 'Master 3'] as const
@@ -107,36 +119,87 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
     return c.json({ ok: true })
   })
 
-  defineRoute(app, 'GET', '/api/cwl-team/bot', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'GET', '/api/cwl-team/bot', async (c) => {
+    const payload = await readBotAdmin(pool, services.config.botWrites)
+    return c.json(payload)
   })
 
-  defineRoute(app, 'PUT', '/api/cwl-team/bot/texts/:name', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'PUT', '/api/cwl-team/bot/texts/:name', async (c) => {
+    const viewer = c.get('viewer')!
+    const name = pathParam(c, 'name')
+    const body = await readJson(c, object({ text: text({ min: 1, max: 2000 }) }))
+    await saveBotText(pool, services.config.botWrites, name, body.text, viewer.personId)
+    await record(pool, viewer.personId, 'bot.text.save', name)
+    return c.json({ ok: true })
   })
 
-  defineRoute(app, 'DELETE', '/api/cwl-team/bot/texts/:name', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'DELETE', '/api/cwl-team/bot/texts/:name', async (c) => {
+    const viewer = c.get('viewer')!
+    const name = pathParam(c, 'name')
+    await resetBotText(pool, services.config.botWrites, name)
+    await record(pool, viewer.personId, 'bot.text.reset', name)
+    return c.json({ ok: true })
   })
 
-  defineRoute(app, 'PUT', '/api/cwl-team/bot/links/:level', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'PUT', '/api/cwl-team/bot/links/:level', async (c) => {
+    const viewer = c.get('viewer')!
+    const level = Number(pathParam(c, 'level'))
+    const body = await readJson(c, object({ url: text({ min: 1, max: 300 }) }))
+    await saveBotLink(pool, services.config.botWrites, level, body.url, viewer.personId)
+    await record(pool, viewer.personId, 'bot.link.save', `th${level}`)
+    return c.json({ ok: true })
   })
 
-  defineRoute(app, 'DELETE', '/api/cwl-team/bot/links/:level', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'DELETE', '/api/cwl-team/bot/links/:level', async (c) => {
+    const viewer = c.get('viewer')!
+    const level = Number(pathParam(c, 'level'))
+    await resetBotLink(pool, services.config.botWrites, level)
+    await record(pool, viewer.personId, 'bot.link.reset', `th${level}`)
+    return c.json({ ok: true })
   })
 
-  defineRoute(app, 'POST', '/api/cwl-team/bot/commands', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'POST', '/api/cwl-team/bot/commands', async (c) => {
+    const viewer = c.get('viewer')!
+    const body = await readJson(
+      c,
+      object(
+        {
+          name: text({ min: 1, max: 32 }),
+          reply: text({ min: 1, max: 2000 }),
+          audience: choose(['everyone', 'admins'] as const),
+        },
+        { optional: ['audience'] },
+      ),
+    )
+    await createBotCommand(pool, services.config.botWrites, body.name, body.reply, viewer.personId)
+    await record(pool, viewer.personId, 'bot.command.create', body.name.trim().toLowerCase())
+    return c.json({ ok: true }, 201)
   })
 
-  defineRoute(app, 'PUT', '/api/cwl-team/bot/commands/:name', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'PUT', '/api/cwl-team/bot/commands/:name', async (c) => {
+    const viewer = c.get('viewer')!
+    const name = pathParam(c, 'name')
+    const body = await readJson(
+      c,
+      object(
+        {
+          reply: text({ min: 1, max: 2000 }),
+          audience: choose(['everyone', 'admins'] as const),
+        },
+        { optional: ['audience'] },
+      ),
+    )
+    await updateBotCommand(pool, services.config.botWrites, name, body.reply, viewer.personId)
+    await record(pool, viewer.personId, 'bot.command.update', name.trim().toLowerCase())
+    return c.json({ ok: true })
   })
 
-  defineRoute(app, 'DELETE', '/api/cwl-team/bot/commands/:name', () => {
-    throw new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
+  defineRoute(app, 'DELETE', '/api/cwl-team/bot/commands/:name', async (c) => {
+    const viewer = c.get('viewer')!
+    const name = pathParam(c, 'name')
+    await deleteBotCommand(pool, services.config.botWrites, name)
+    await record(pool, viewer.personId, 'bot.command.delete', name.trim().toLowerCase())
+    return c.json({ ok: true })
   })
 }
 
