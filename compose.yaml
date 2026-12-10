@@ -23,6 +23,11 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       target: dev
+    env_file:
+      # Optional: local keys and links live in backend/.env (git-ignored).
+      # `environment` below still wins for the database address.
+      - path: ./backend/.env
+        required: false
     environment:
       NODE_ENV: development
       HOST: 0.0.0.0

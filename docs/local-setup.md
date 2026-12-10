@@ -50,10 +50,12 @@ The backend waits for the database's health check before it starts.
 
 ## Settings
 
-Compose passes the backend its settings directly, so `just dev` needs no
-`.env` file. A local `.env` is only for running the backend without Docker:
-copy `backend/.env.example`, fill in your own values, and give the file to Node
-with `--env-file=.env`. It is ignored by Git.
+Compose passes the backend its database address directly, and it also reads
+`backend/.env` when that file exists, so `just dev` picks up the optional keys
+and links (`CLASH_API_KEY`, the login apps, the push keys, the three links).
+Start from `backend/.env.example`, fill in your own values, and keep the file
+out of Git (it is ignored already). To run the backend without Docker, give the
+same file to Node with `--env-file=.env`.
 
 ## Resetting local data
 
