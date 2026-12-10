@@ -61,7 +61,7 @@ export const ABOUT = {
   opening:
     'We are The Nations, a community built exclusively for the Clash of Clans player who wants a serious home without losing the fun.',
   events:
-    'Our calendar runs on monthly CWL, Clan Games and Raid Weekends, with farm wars in between. Everything is announced on Pulse and organised in BAND and Discord.',
+    'Our calendar runs on monthly CWL, Clan Games and Raid Weekends, with farm wars in between. Everything is announced on Pulse and organised in BAND.',
   fwa: 'The Nations is a proud part of the Farm War Alliance, the group of clans that run arranged farm wars for steady loot and clan XP.',
   tiles: [
     { title: 'FWA alliance', text: 'Arranged farm wars with partner clans, so every war is useful.' },
@@ -85,7 +85,7 @@ export const RULES = [
   {
     number: '03',
     title: 'Share the strategy',
-    text: 'Post your layouts and attack plans in Discord, and help the next member learn the base you just beat.',
+    text: 'Post your layouts and attack plans in BAND, and help the next member learn the base you just beat.',
   },
   {
     number: '04',
@@ -169,14 +169,14 @@ export const DOCS: DocPage[] = [
         steps: [
           'Open the clan in the game with the join button.',
           'Send a join request. If the clan is full, try another home clan.',
-          'Say hello in BAND or Discord so a leader knows who you are.',
+          'Say hello in BAND so a leader knows who you are.',
         ],
       },
       {
         id: 'after-joining',
         title: 'After you join',
         paragraphs: [
-          'Log in with Discord or Google, then link your Clash account on your profile. Linking is what gives you the members’ pages and the CWL board.',
+          'Log in with Discord or BAND, then link your Clash account on your profile. Linking is what gives you the members’ pages and the CWL board.',
           'Your level comes from the game: a Co-Leader in a home clan gets the leaders’ area, and every other member gets the members’ pages. It refreshes automatically.',
         ],
       },
@@ -263,7 +263,7 @@ export const DOCS: DocPage[] = [
         id: 'login',
         title: 'Do I need an account?',
         paragraphs: [
-          'You can read every public page without one. An account is only needed for the members’ pages, the dashboard and the Help Desk. We use Discord or Google; the site never asks for a password.',
+          'You can read every public page without one. An account is only needed for the members’ pages, the dashboard and the Help Desk. We use Discord or BAND; the site never asks for a password.',
         ],
       },
       {
@@ -284,14 +284,14 @@ export const DOCS: DocPage[] = [
         id: 'help',
         title: 'Where do I ask for help?',
         paragraphs: [
-          'Use the Help Desk in your dashboard, or ask in BAND or Discord. The Help Desk is public to the leaders who answer it, and only you and the admins can read your thread.',
+          'Use the Help Desk in your dashboard, or ask in BAND. The Help Desk is public to the leaders who answer it, and only you and the admins can read your thread.',
         ],
       },
       {
         id: 'contact',
         title: 'How do I contact the leaders?',
         paragraphs: [
-          'The BAND and Discord links are in the top bar and the footer. For anything about your account, open a Help Desk post so the conversation stays in one place.',
+          'The BAND link is in the top bar and the footer. For anything about your account, open a Help Desk post so the conversation stays in one place.',
         ],
       },
     ],
@@ -327,7 +327,7 @@ export const TERMS_SECTIONS: DocSection[] = [
     id: 'your-account',
     title: 'Your account',
     bullets: [
-      'You sign in with Discord or Google. You are responsible for keeping that account secure.',
+      'You sign in with Discord or BAND. You are responsible for keeping that account secure.',
       'Do not share your account, impersonate another member, or attempt to access a page or record that is not yours.',
       'You may delete your account at any time from your profile. Deleting it removes your personal data as the privacy page describes.',
     ],
@@ -362,7 +362,7 @@ export const PRIVACY_SECTIONS: DocSection[] = [
     id: 'what-we-keep',
     title: 'What we keep',
     bullets: [
-      'Your login: the provider (Discord or Google) and the provider’s user ID. No email is requested.',
+      'Your login: the provider (Discord or BAND) and the provider’s user ID. No email is requested.',
       'Your display name and picture, as the provider gives them, so the site can show who wrote a post.',
       'Your Clash accounts: the tag, the name, the Town Hall, the clan and the in-game rank, refreshed while you use the site.',
       'Your posts and comments on the Help Desk, and the announcements written by leaders.',
@@ -405,14 +405,14 @@ export const PRIVACY_SECTIONS: DocSection[] = [
     id: 'your-choices',
     title: 'Your choices',
     paragraphs: [
-      'You can unlink a login, unlink a Clash account, turn notifications off, or delete your account from your profile. For any other request, open a Help Desk post or contact a leader on BAND or Discord.',
+      'You can unlink a login, unlink a Clash account, turn notifications off, or delete your account from your profile. For any other request, open a Help Desk post or contact a leader on BAND.',
     ],
   },
   {
     id: 'contact',
     title: 'Contact',
     paragraphs: [
-      'The Nations is run by its leaders. The BAND and Discord links in the top bar and footer reach them. This draft is reviewed before the site goes public.',
+      'The Nations is run by its leaders. The BAND link in the top bar and footer reaches them. This draft is reviewed before the site goes public.',
     ],
   },
 ]

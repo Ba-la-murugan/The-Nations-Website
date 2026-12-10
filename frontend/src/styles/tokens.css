@@ -32,6 +32,11 @@
   --color-green: #adff2f;
   --color-green-text: #adff2f;
   --color-blue: #5865f2;
+  /* BAND brand green; the filled button uses it with near-black text (8.3:1). */
+  --color-band: #00c73c;
+  --color-band-solid: #00c73c;
+  --color-band-solid-hover: #21d957;
+  --color-band-contrast: #001a08;
 
   /* Focus and glows */
   --color-focus: #00e0ff;
@@ -64,6 +69,11 @@
   --color-green: #84cc16;
   --color-green-text: #3f6212;
   --color-blue: #4256d4;
+  /* #00C73C is 2.27:1 on white; the filled button uses #0B7A2E (5.47:1). */
+  --color-band: #00c73c;
+  --color-band-solid: #0b7a2e;
+  --color-band-solid-hover: #065f26;
+  --color-band-contrast: #ffffff;
 
   /* #0E7490 measured at 5.13:1 on the light page; #06B6D4 is 2.33:1. */
   --color-focus: #0e7490;

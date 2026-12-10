@@ -138,7 +138,7 @@ export function ClansPage() {
       )}
 
       <p className="hint" style={{ marginTop: 'var(--space-8)' }}>
-        A full clan? Open another home clan from the list, then say hello on BAND or Discord so a
+        A full clan? Open another home clan from the list, then say hello on BAND so a
         leader knows who you are.
       </p>
     </div>

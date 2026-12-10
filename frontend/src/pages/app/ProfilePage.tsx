@@ -21,7 +21,7 @@ type AccountsPayload = {
 }
 
 type LoginsPayload = {
-  logins: { provider: 'discord' | 'google'; createdAt: string }[]
+  logins: { provider: 'discord' | 'band'; createdAt: string }[]
 }
 
 export function ProfilePage() {
@@ -91,7 +91,7 @@ export function ProfilePage() {
     }
   }
 
-  async function unlink(provider: 'discord' | 'google') {
+  async function unlink(provider: 'discord' | 'band') {
     setMessage(null)
     setBusy(true)
     try {

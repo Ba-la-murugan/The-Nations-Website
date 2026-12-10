@@ -4,12 +4,13 @@ import {
   CalendarDays,
   Gem,
   Globe2,
+  LogIn,
   MessageCircle,
   ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react'
-import { BAND_URL, DISCORD_URL } from '../components/Shell'
+import { BAND_URL } from '../components/Shell'
 import { EmptyState, Reveal, Section } from '../components/ui'
 import { HOME_CLANS, PORTAL_CARDS } from '../content/site'
 import { useApi } from '../lib/useApi'
@@ -51,10 +52,6 @@ export function HomePage() {
               <a className="button button--primary" href={BAND_URL} rel="noopener noreferrer" target="_blank">
                 <MessageCircle size={17} aria-hidden="true" />
                 Join our BAND
-              </a>
-              <a className="button" href={DISCORD_URL} rel="noopener noreferrer" target="_blank">
-                <Globe2 size={17} aria-hidden="true" />
-                Discord
               </a>
               <Link className="button" to="/login">
                 Member access
@@ -129,7 +126,7 @@ export function HomePage() {
           </div>
         </Section>
 
-        <Section title="Community headquarters" description="Two places, one family. Both are open to every member and guest.">
+        <Section title="Community headquarters" description="The family&apos;s home on BAND, open to every member and guest.">
           <div className="grid grid--2">
             <Reveal>
               <div className="card card--glow">
@@ -149,16 +146,16 @@ export function HomePage() {
             <Reveal delay={80}>
               <div className="card card--glow">
                 <h3 className="card-title">
-                  <Globe2 size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-                  Discord
+                  <LogIn size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+                  Member access
                 </h3>
                 <p className="card-text">
-                  Chat, base layouts and attack planning. The fastest way to reach a leader or find
-                  a clan that fits how you play.
+                  Sign in with Discord or BAND to open the members&apos; pages, the CWL board and
+                  the Help Desk.
                 </p>
-                <a className="button" href={DISCORD_URL} rel="noopener noreferrer" target="_blank" style={{ marginTop: 'var(--space-4)' }}>
-                  Join Discord
-                </a>
+                <Link className="button" to="/login" style={{ marginTop: 'var(--space-4)' }}>
+                  Sign in
+                </Link>
               </div>
             </Reveal>
           </div>

@@ -1,8 +1,9 @@
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Globe2, LogIn } from 'lucide-react'
+import { AlertTriangle, LogIn, MessageCircle } from 'lucide-react'
+import { BAND_URL } from '../components/Shell'
 import { PageHeader, Pill } from '../components/ui'
 
-function providerHref(provider: 'discord' | 'google', returnPath: string, link: boolean) {
+function providerHref(provider: 'discord' | 'band', returnPath: string, link: boolean) {
   const params = new URLSearchParams()
   if (returnPath.startsWith('/') && !returnPath.startsWith('//')) params.set('return', returnPath)
   if (link) params.set('link', '1')
@@ -25,7 +26,7 @@ export function LoginPage() {
         lede={
           link
             ? 'Linking a second login needs a fresh login. Choose the provider you want to add.'
-            : 'The site uses Discord or Google. It never asks for a password, and it never sees one.'
+            : 'The site uses Discord or BAND. It never asks for a password, and it never sees one.'
         }
       />
 
@@ -45,10 +46,17 @@ export function LoginPage() {
           <LogIn size={18} aria-hidden="true" />
           Continue with Discord
         </a>
-        <a className="button" href={providerHref('google', returnPath, link)} style={{ minHeight: '3rem' }}>
-          <Globe2 size={18} aria-hidden="true" />
-          Continue with Google
+        <a className="button button--band" href={providerHref('band', returnPath, link)} style={{ minHeight: '3rem' }}>
+          <MessageCircle size={18} aria-hidden="true" />
+          Continue with BAND
         </a>
+        <p className="hint">
+          New to The Nations?{' '}
+          <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
+            Join the BAND community
+          </a>{' '}
+          first, then sign in here.
+        </p>
       </div>
 
       <div className="card" style={{ marginTop: 'var(--space-8)' }}>

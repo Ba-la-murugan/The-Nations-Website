@@ -429,6 +429,19 @@ a.card:focus-visible {
   color: var(--color-accent-contrast);
 }
 
+.button--band {
+  border-color: var(--color-band-solid);
+  background: var(--color-band-solid);
+  color: var(--color-band-contrast);
+  font-weight: 600;
+}
+
+.button--band:hover {
+  background: var(--color-band-solid-hover);
+  border-color: var(--color-band-solid-hover);
+  color: var(--color-band-contrast);
+}
+
 .button--ghost {
   border-color: transparent;
 }

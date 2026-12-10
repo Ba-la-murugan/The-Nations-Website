@@ -1,5 +1,5 @@
-import { CalendarDays, Gem, Globe2, MessageCircle, Swords, Trophy, Users } from 'lucide-react'
-import { BAND_URL, DISCORD_URL } from '../components/Shell'
+import { CalendarDays, Gem, MessageCircle, Swords, Trophy, Users } from 'lucide-react'
+import { BAND_URL } from '../components/Shell'
 import { PageHeader, Reveal, Section } from '../components/ui'
 import { ABOUT } from '../content/site'
 
@@ -47,27 +47,18 @@ export function AboutPage() {
       </Section>
 
       <Section title="Talk to us">
-        <div className="grid grid--2">
-          <div className="card">
-            <h3 className="card-title">
-              <MessageCircle size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-              BAND
-            </h3>
-            <p className="card-text">Announcements, CWL sign-ups and the family calendar.</p>
-            <a className="button" href={BAND_URL} rel="noopener noreferrer" target="_blank" style={{ marginTop: 'var(--space-4)' }}>
-              Open BAND
-            </a>
-          </div>
-          <div className="card">
-            <h3 className="card-title">
-              <Globe2 size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-              Discord
-            </h3>
-            <p className="card-text">Chat, strategy and the quickest route to a leader.</p>
-            <a className="button" href={DISCORD_URL} rel="noopener noreferrer" target="_blank" style={{ marginTop: 'var(--space-4)' }}>
-              Join Discord
-            </a>
-          </div>
+        <div className="card">
+          <h3 className="card-title">
+            <MessageCircle size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+            BAND
+          </h3>
+          <p className="card-text">
+            Announcements, CWL sign-ups, chat, strategy and the family calendar. The quickest route
+            to a leader.
+          </p>
+          <a className="button" href={BAND_URL} rel="noopener noreferrer" target="_blank" style={{ marginTop: 'var(--space-4)' }}>
+            Open BAND
+          </a>
         </div>
       </Section>
     </div>

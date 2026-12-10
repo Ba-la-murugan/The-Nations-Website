@@ -13,7 +13,6 @@ const NAV = [
   { to: '/docs', label: 'Docs' },
 ]
 
-export const DISCORD_URL = 'https://discord.gg/DwaMjnR8Jg'
 export const BAND_URL = 'https://band.us/n/a7a8b3E6ico8g'
 
 function BrandMark() {
@@ -203,11 +202,6 @@ export function Footer() {
             <li>
               <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
                 BAND
-              </a>
-            </li>
-            <li>
-              <a href={DISCORD_URL} rel="noopener noreferrer" target="_blank">
-                Discord
               </a>
             </li>
             <li>
