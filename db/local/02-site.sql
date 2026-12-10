@@ -80,10 +80,10 @@ VALUES ('site_contract', '1', 0, now())
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO bot.text_defaults (name, value, synced_at) VALUES
-  ('help', 'Use !cwlclans for open CWL clans, !fwa for FWA info, or !guide for the CWL guide.', now()),
+  ('help', 'Use !cwlclans for open CWL clans, !fwa for FWA info, or !cwlrules for the CWL rules.', now()),
   ('cwl', 'CWL sign-ups open on the 1st of each month. Check !cwlclans for open spots.', now()),
   ('clans', 'The Nations runs six FWA home clans and CWL satellite clans.', now()),
-  ('guide', 'Join an open CWL clan matching your Town Hall, do all attacks, and return home after CWL.', now()),
+  ('cwlrules', 'Join an open CWL clan matching your Town Hall, do all attacks, and return home after CWL.', now()),
   ('bonus', 'CWL bonuses are awarded by clan leaders based on stars and participation.', now()),
   ('fwa', 'Keep an active FWA war base at all times and follow war mail.', now()),
   ('th18', 'https://link.clashofclans.com/en?action=OpenLayout&id=TH18%3AWB%3AAAAAFQAAAAJ_mock_th18', now()),
@@ -95,6 +95,7 @@ INSERT INTO bot.command_names (name, aliases, access, description, synced_at) VA
   ('help', '', 'public', 'Show the help message.', now()),
   ('cwlclans', 'cwlboard', 'public', 'Show the live CWL board.', now()),
   ('cwl', '', 'public', 'Show CWL information.', now()),
+  ('cwlrules', '', 'public', 'Show CWL rules and battle directions.', now()),
   ('fwa', '', 'public', 'Show FWA information.', now()),
   ('settext', '', 'admin', 'Update a bot reply text.', now())
 ON CONFLICT (name) DO NOTHING;

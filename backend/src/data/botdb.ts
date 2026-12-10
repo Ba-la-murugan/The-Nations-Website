@@ -8,7 +8,7 @@ import type { BoardSnapshot } from '../notifications.ts'
 
 export const SITE_CONTRACT = '1'
 
-export const EDITABLE_TEXT_NAMES = ['help', 'cwl', 'clans', 'guide', 'bonus', 'fwa'] as const
+export const EDITABLE_TEXT_NAMES = ['help', 'cwl', 'cwlrules', 'clans', 'bonus', 'fwa'] as const
 const EDITABLE_TEXT_SET = new Set<string>(EDITABLE_TEXT_NAMES)
 
 const VALID_STATES = new Set(['open', 'full', 'started', 'finished', 'not_open', 'no_data'] as const)
