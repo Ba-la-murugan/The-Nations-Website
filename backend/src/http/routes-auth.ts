@@ -95,7 +95,9 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
         fetchImpl: services.fetchImpl,
         now,
       })
-    } catch {
+    } catch (error) {
+      // The answer stays generic; the log says which step failed (SEC-K).
+      console.error('login failed:', error instanceof Error ? error.message : error)
       return c.redirect('/login?error=1')
     }
 
