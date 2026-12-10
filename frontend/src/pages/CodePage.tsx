@@ -20,10 +20,10 @@ export function CodePage() {
                 </span>
                 <Pill tone="accent">Mandatory</Pill>
               </div>
-              <h2 id={`rule-${rule.number}`} style={{ marginTop: 'var(--space-3)' }}>
+              <h3 id={`rule-${rule.number}`} className="card-title" style={{ marginTop: 'var(--space-3)' }}>
                 {rule.title}
-              </h2>
-              <p className="card-text" style={{ fontSize: '1rem' }}>
+              </h3>
+              <p className="card-text">
                 {rule.text}
               </p>
             </article>

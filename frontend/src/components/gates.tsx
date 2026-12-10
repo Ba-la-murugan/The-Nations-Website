@@ -38,7 +38,7 @@ export function MembersNotice() {
   return (
     <div className="page" style={{ maxWidth: '42rem' }}>
       <div className="card card--glow">
-        <h1 style={{ fontSize: '1.5rem' }}>This page is for members of The Nations.</h1>
+        <h1>This page is for members of The Nations.</h1>
         <p className="lede" style={{ marginTop: 'var(--space-3)' }}>
           Join one of our clans, log in, and link your Clash account.
         </p>

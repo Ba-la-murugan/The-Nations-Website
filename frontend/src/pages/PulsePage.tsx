@@ -66,13 +66,13 @@ export function PulsePage() {
             <Reveal key={item.id} delay={index * 50}>
               <article className="card card--glow">
                 <div className="row row--between" style={{ alignItems: 'baseline' }}>
-                  <h2 style={{ fontSize: '1.25rem' }}>{item.title}</h2>
+                  <h3 className="card-title" style={{ margin: 0 }}>{item.title}</h3>
                   <Pill tone="muted">
                     <Megaphone size={12} aria-hidden="true" />
                     {formatDateTime(item.createdAt)}
                   </Pill>
                 </div>
-                <div className="card-text" style={{ marginTop: 'var(--space-3)', fontSize: '0.9375rem', lineHeight: 1.7 }}>
+                <div className="card-text" style={{ marginTop: 'var(--space-3)' }}>
                   {linkifyText(item.text)}
                 </div>
                 {item.editedAt ? <p className="hint" style={{ marginTop: 'var(--space-2)' }}>edited</p> : null}

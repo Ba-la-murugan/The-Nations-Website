@@ -6,7 +6,7 @@ import { ABOUT } from '../content/site'
 const TILE_ICONS = [ShieldCheckIcon, Swords, Trophy, Users]
 
 function ShieldCheckIcon({ size = 18 }: { size?: number }) {
-  return <Gem size={size} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+  return <Gem size={size} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
 }
 
 export function AboutPage() {
@@ -35,7 +35,7 @@ export function AboutPage() {
               <Reveal key={tile.title} delay={index * 60}>
                 <div className="card" style={{ height: '100%' }}>
                   <h3 className="card-title">
-                    <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+                    <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                     {tile.title}
                   </h3>
                   <p className="card-text">{tile.text}</p>
@@ -49,7 +49,7 @@ export function AboutPage() {
       <Section title="Talk to us">
         <div className="card">
           <h3 className="card-title">
-            <MessageCircle size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+            <MessageCircle size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
             BAND
           </h3>
           <p className="card-text">

@@ -12,7 +12,7 @@ export function FwaPage() {
       <Section>
         <div className="card card--glow">
           <h2 className="card-title">
-            <Gem size={20} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+            <Gem size={20} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
             Arranged wars, real rewards
           </h2>
           <p>{FWA.paragraphs[1]}</p>
@@ -27,7 +27,7 @@ export function FwaPage() {
               <Reveal key={tile.title} delay={index * 60}>
                 <div className="card" style={{ height: '100%' }}>
                   <h3 className="card-title">
-                    <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+                    <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                     {tile.title}
                   </h3>
                   <p className="card-text">{tile.text}</p>

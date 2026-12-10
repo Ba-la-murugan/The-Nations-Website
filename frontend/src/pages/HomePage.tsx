@@ -27,7 +27,7 @@ export function HomePage() {
 
   return (
     <div>
-      <section className="hero">
+      <section className="hero theme-dark">
         <div className="hero__inner">
           <Reveal>
             <span className="pill pill--accent">
@@ -111,7 +111,7 @@ export function HomePage() {
                   <Link to={card.to} className="card card--interactive" style={{ height: '100%' }}>
                     <span className="pill pill--accent">{card.tag}</span>
                     <h3 className="card-title" style={{ marginTop: 'var(--space-4)' }}>
-                      <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+                      <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                       {card.title}
                     </h3>
                     <p className="card-text">{card.text}</p>
@@ -129,31 +129,31 @@ export function HomePage() {
         <Section title="Community headquarters" description="The family&apos;s home on BAND, open to every member and guest.">
           <div className="grid grid--2">
             <Reveal>
-              <div className="card card--glow">
+              <div className="card card--glow" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                 <h3 className="card-title">
-                  <MessageCircle size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+                  <MessageCircle size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                   BAND
                 </h3>
                 <p className="card-text">
                   The family&apos;s main announcement board and the place leaders coordinate CWL,
                   Clan Games and Raid Weekends.
                 </p>
-                <a className="button" href={BAND_URL} rel="noopener noreferrer" target="_blank" style={{ marginTop: 'var(--space-4)' }}>
+                <a className="button" href={BAND_URL} rel="noopener noreferrer" target="_blank" style={{ marginTop: 'auto', alignSelf: 'flex-start' }}>
                   Open BAND
                 </a>
               </div>
             </Reveal>
             <Reveal delay={80}>
-              <div className="card card--glow">
+              <div className="card card--glow" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                 <h3 className="card-title">
-                  <LogIn size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+                  <LogIn size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                   Member access
                 </h3>
                 <p className="card-text">
                   Sign in with Discord or BAND to open the members&apos; pages, the CWL board and
                   the Help Desk.
                 </p>
-                <Link className="button" to="/login" style={{ marginTop: 'var(--space-4)' }}>
+                <Link className="button" to="/login" style={{ marginTop: 'auto', alignSelf: 'flex-start' }}>
                   Sign in
                 </Link>
               </div>
@@ -177,7 +177,7 @@ export function HomePage() {
             <div className="grid grid--3">
               {HOME_CLANS.map((clan, index) => (
                 <Reveal key={clan.tag} delay={index * 50}>
-                  <div className="card">
+                  <div className="card" style={{ height: '100%' }}>
                     <h3 className="card-title">{clan.name}</h3>
                     <p className="tag">{clan.tag}</p>
                     <p className="card-text" style={{ marginTop: 'var(--space-2)' }}>

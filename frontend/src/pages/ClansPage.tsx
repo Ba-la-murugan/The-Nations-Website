@@ -18,7 +18,7 @@ function ClanBadge({ name }: { name: string }) {
         height: '3rem',
         border: '1px solid var(--color-accent)',
         borderRadius: '0.75rem',
-        color: 'var(--color-accent)',
+        color: 'var(--color-accent-strong)',
         fontWeight: 600,
         fontSize: '1.25rem',
         boxShadow: '0 0 calc(12px * var(--glow-strength)) var(--glow-accent)',
@@ -95,11 +95,11 @@ export function ClansPage() {
 
             return (
               <Reveal key={seed.tag} delay={index * 50}>
-                <article className="card card--glow" style={{ height: '100%' }}>
+                <article className="card card--glow" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                   <div className="row" style={{ alignItems: 'flex-start' }}>
                     <ClanBadge name={name} />
                     <div style={{ minWidth: 0 }}>
-                      <h2 style={{ fontSize: '1.25rem', lineHeight: 1.3 }}>{name}</h2>
+                      <h2 className="card-title" style={{ margin: 0 }}>{name}</h2>
                       <div className="row" style={{ marginTop: 'var(--space-1)' }}>
                         <span className="tag">{seed.tag}</span>
                         <CopyTag tag={seed.tag} />
@@ -111,7 +111,7 @@ export function ClansPage() {
                     {seed.description}
                   </p>
 
-                  <div className="row" style={{ marginTop: 'var(--space-4)' }}>
+                  <div className="row" style={{ marginTop: 'var(--space-4)', marginBottom: 'var(--space-5)' }}>
                     <Pill tone="muted">
                       <Users size={13} aria-hidden="true" />
                       {members === undefined ? 'Members unknown' : `${members} members`}
@@ -124,7 +124,7 @@ export function ClansPage() {
                     href={clanLink(seed.tag)}
                     rel="noopener noreferrer"
                     target="_blank"
-                    style={{ marginTop: 'var(--space-5)' }}
+                    style={{ marginTop: 'auto', alignSelf: 'flex-start' }}
                   >
                     <Shield size={16} aria-hidden="true" />
                     Open in Clash of Clans

@@ -57,7 +57,7 @@ export function InstallPrompt() {
   return (
     <div className="card" style={{ marginTop: 'var(--space-6)' }}>
       <h2 className="card-title">
-        <Download size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+        <Download size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
         Install the app
       </h2>
       {isIos && !event ? (

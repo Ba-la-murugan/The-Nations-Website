@@ -29,6 +29,7 @@
   --color-accent-contrast: #001318;
   --color-red: #ed0909;
   --color-red-text: #ff5a5a;
+  --color-danger-contrast: #ffffff;
   --color-green: #adff2f;
   --color-green-text: #adff2f;
   --color-blue: #5865f2;
@@ -38,6 +39,35 @@
   --color-band-contrast: #001a08;
 
   /* Focus and glows */
+  --color-focus: #00e0ff;
+  --glow-accent: rgb(0 224 255 / 0.3);
+  --glow-red: rgb(237 9 9 / 0.4);
+  --glow-strength: 1;
+}
+
+/* A dark island inside the light theme: the hero keeps the old site's dark
+   photo band in both themes (DESIGN.md, "Light theme"). */
+.theme-dark {
+  color-scheme: dark;
+  color: var(--color-text);
+  --color-page: #000000;
+  --color-page-2: #0a0a0c;
+  --color-card: #111114;
+  --color-card-hover: #18181c;
+  --color-border: #222226;
+  --color-border-strong: #3a3a42;
+  --color-text: #fafafa;
+  --color-muted: #a1a1aa;
+  --color-accent: #00e0ff;
+  --color-accent-strong: #67ecff;
+  --color-accent-hover: #00e0ff;
+  --color-accent-solid: #00e0ff;
+  --color-accent-solid-hover: #67ecff;
+  --color-accent-contrast: #001318;
+  --color-red: #ed0909;
+  --color-red-text: #ff5a5a;
+  --color-green: #adff2f;
+  --color-green-text: #adff2f;
   --color-focus: #00e0ff;
   --glow-accent: rgb(0 224 255 / 0.3);
   --glow-red: rgb(237 9 9 / 0.4);
@@ -65,6 +95,7 @@
   --color-accent-contrast: #ffffff;
   --color-red: #ed0909;
   --color-red-text: #b91c1c;
+  --color-danger-contrast: #ffffff;
   --color-green: #84cc16;
   --color-green-text: #3f6212;
   --color-blue: #4256d4;
