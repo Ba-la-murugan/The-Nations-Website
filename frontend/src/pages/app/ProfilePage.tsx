@@ -141,8 +141,8 @@ export function ProfilePage() {
         ) : null}
 
         <section className="section">
-          <h2 className="card-title" style={{ fontSize: '1.25rem' }}>
-            <KeyRound size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+          <h2 className="card-title">
+            <KeyRound size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
             Logins
           </h2>
           {logins.loading && !logins.data ? <InlineSpinner label="Loading logins" /> : null}
@@ -172,8 +172,8 @@ export function ProfilePage() {
         </section>
 
         <section className="section">
-          <h2 className="card-title" style={{ fontSize: '1.25rem' }}>
-            <ShieldCheck size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+          <h2 className="card-title">
+            <ShieldCheck size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
             Clash accounts
           </h2>
           <p className="hint">
@@ -253,7 +253,7 @@ export function ProfilePage() {
         </section>
 
         <section className="section">
-          <h2 className="card-title" style={{ fontSize: '1.25rem' }}>
+          <h2 className="card-title">
             <UserRound size={18} aria-hidden="true" style={{ color: 'var(--color-red-text)' }} />
             Delete your account
           </h2>

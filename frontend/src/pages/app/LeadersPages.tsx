@@ -1,13 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Megaphone, Pencil, Trash2 } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
 import { RequireLevel } from '../../components/gates'
 import { EmptyState, PageHeader, Pill, Section } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
-import { clanLink, formatDateTime } from '../../lib/format'
+import { clanLink, cleanText, formatDateTime, normaliseTag, plural } from '../../lib/format'
 import type { Announcement, PulsePage } from '../../lib/types'
-import { normaliseTag } from '../../lib/format'
 
 export function LeadersAnnouncementsPage() {
   const list = useApi<PulsePage>('/api/public/pulse?page=1')
@@ -109,34 +108,133 @@ export function LeadersAnnouncementsPage() {
   )
 }
 
+type PlayerRow = { name: string; tag: string; note?: string | null }
+
 type PlayersPayload = {
   clans: {
     tag: string
     name: string
+    memberCount: number | null
     available: boolean
     rosterSize: number
     lockedAt: string | null
-    missing: { name: string; tag: string; note: string | null }[]
-    newArrivals: { name: string; tag: string }[]
-    flagged: { name: string; tag: string; note: string | null }[]
-    handled: { name: string; tag: string; note: string | null }[]
+    missing: PlayerRow[]
+    newArrivals: PlayerRow[]
+    flagged: PlayerRow[]
+    handled: PlayerRow[]
   }[]
 }
 
+type ListKey = 'missing' | 'flagged' | 'newArrivals' | 'handled'
+type ListChoice = 'all' | ListKey
+
+const PLAYER_LISTS: {
+  key: ListKey
+  title: string
+  state: string
+  tone: 'red' | 'green' | 'accent' | 'muted'
+}[] = [
+  { key: 'missing', title: 'Missing', state: 'Missing', tone: 'red' },
+  { key: 'flagged', title: 'Flagged', state: 'Flagged', tone: 'accent' },
+  { key: 'newArrivals', title: 'New arrivals', state: 'New', tone: 'green' },
+  { key: 'handled', title: 'Handled exits', state: 'Handled', tone: 'muted' },
+]
+
+// The old Farm X hub's two FWA links (S23, T-P5-06). The hosts are fixed in
+// the code; the clan tag is the only part that becomes part of an address.
+function chocolateClashLink(tag: string): string {
+  return `https://cc.fwafarm.com/cc_n/clan.php?tag=${encodeURIComponent(tag.replace(/^#/, ''))}`
+}
+
+function fwaPointsLink(tag: string): string {
+  return `https://points.fwafarm.com/clan?tag=${encodeURIComponent(tag.replace(/^#/, ''))}`
+}
+
+function tabStyle(active: boolean) {
+  return {
+    background: active ? 'var(--color-card-hover)' : 'transparent',
+    borderColor: active ? 'var(--color-accent)' : 'var(--color-border-strong)',
+    color: active ? 'var(--color-accent-strong)' : 'var(--color-muted)',
+    fontWeight: active ? 600 : 500,
+  }
+}
+
+// `ClanBadge` is private to the clans page, so the Leaders page uses a simple
+// token-coloured initial instead (DESIGN.md, 15 November).
+function ClanInitial({ name }: { name: string }) {
+  const initial = cleanText(name, 1).toUpperCase() || '?'
+
+  return (
+    <span
+      aria-hidden="true"
+      className="pill"
+      style={{
+        width: 'var(--space-10)',
+        height: 'var(--space-10)',
+        justifyContent: 'center',
+        padding: 0,
+        color: 'var(--color-accent-strong)',
+        borderColor: 'var(--color-accent)',
+        fontSize: 'var(--text-card-title)',
+        fontWeight: 600,
+      }}
+    >
+      {initial}
+    </span>
+  )
+}
+
 export function LeadersPlayersPage() {
-  const { data, error, loading, reload } = useApi<PlayersPayload>('/api/leaders/players')
+  const [clanFilter, setClanFilter] = useState<string | null>(null)
+  const [listFilter, setListFilter] = useState<ListChoice>('all')
+  const [homeClans, setHomeClans] = useState<{ tag: string; name: string }[]>([])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+
+  const path = clanFilter
+    ? `/api/leaders/players?clan=${encodeURIComponent(clanFilter)}`
+    : '/api/leaders/players'
+  const { data, error, loading, reload } = useApi<PlayersPayload>(path)
+  const keptHomeClans = useRef(false)
+
+  // The clan tabs need the six home clans even while one clan is selected, so
+  // the first "all clans" answer is kept. Later (possibly stale) answers for
+  // one clan never replace it.
+  useEffect(() => {
+    if (!clanFilter && data && !keptHomeClans.current) {
+      setHomeClans(data.clans.map((clan) => ({ tag: clan.tag, name: clan.name })))
+      keptHomeClans.current = true
+    }
+  }, [clanFilter, data])
+
+  const shownClans = clanFilter
+    ? (data?.clans ?? []).filter((clan) => clan.tag === clanFilter)
+    : (data?.clans ?? [])
+  const shownLists = listFilter === 'all' ? PLAYER_LISTS : PLAYER_LISTS.filter((list) => list.key === listFilter)
 
   async function lock(tag: string | 'all') {
     setBusy(true)
     setMessage(null)
     try {
-      const clean = tag === 'all' ? null : normaliseTag(tag)
-      if (tag !== 'all' && !clean) throw new ApiFailure('That clan tag is not valid.', 400)
-      await api(tag === 'all' ? '/api/leaders/rosters/lock-all' : `/api/leaders/rosters/${encodeURIComponent(clean!)}/lock`, { method: 'POST' })
+      if (tag === 'all') {
+        const result = await api<{ ok: boolean; locked: number; failed: string[] }>(
+          '/api/leaders/rosters/lock-all',
+          { method: 'POST' },
+        )
+        if (result.failed.length > 0) {
+          setMessage(
+            `Locked ${result.locked} of ${result.locked + result.failed.length} rosters. Not locked: ${result.failed.join(', ')}.`,
+          )
+        } else {
+          setMessage('All rosters locked.')
+        }
+      } else {
+        const clean = normaliseTag(tag)
+        if (!clean) throw new ApiFailure('That clan tag is not valid.', 400)
+        await api(`/api/leaders/rosters/${encodeURIComponent(clean)}/lock`, { method: 'POST' })
+        setMessage('Roster locked.')
+      }
       reload()
-      setMessage(tag === 'all' ? 'All rosters locked.' : 'Roster locked.')
     } catch (caught) {
       setMessage(caught instanceof ApiFailure ? caught.message : 'Something went wrong.')
     } finally {
@@ -155,6 +253,54 @@ export function LeadersPlayersPage() {
             </div>
           </PageHeader>
 
+          <div className="row" role="group" aria-label="Choose a clan" style={{ marginBottom: 'var(--space-3)' }}>
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={clanFilter === null}
+              style={tabStyle(clanFilter === null)}
+              onClick={() => setClanFilter(null)}
+            >
+              All clans
+            </button>
+            {homeClans.map((clan) => (
+              <button
+                key={clan.tag}
+                type="button"
+                className="pill"
+                aria-pressed={clanFilter === clan.tag}
+                style={tabStyle(clanFilter === clan.tag)}
+                onClick={() => setClanFilter(clan.tag)}
+              >
+                {cleanText(clan.name, 40)}
+              </button>
+            ))}
+          </div>
+
+          <div className="row" role="group" aria-label="Choose a list" style={{ marginBottom: 'var(--space-6)' }}>
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={listFilter === 'all'}
+              style={tabStyle(listFilter === 'all')}
+              onClick={() => setListFilter('all')}
+            >
+              Show all
+            </button>
+            {PLAYER_LISTS.map((list) => (
+              <button
+                key={list.key}
+                type="button"
+                className="pill"
+                aria-pressed={listFilter === list.key}
+                style={tabStyle(listFilter === list.key)}
+                onClick={() => setListFilter(list.key)}
+              >
+                {list.title}
+              </button>
+            ))}
+          </div>
+
           {loading && !data ? <p className="hint">Loading rosters.</p> : null}
           {error ? (
             <div className="state">
@@ -164,46 +310,64 @@ export function LeadersPlayersPage() {
             </div>
           ) : null}
 
-          <div className="stack">
-            {(data?.clans ?? []).map((clan) => (
+          <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-6)' }}>
+            {shownClans.map((clan) => (
               <section key={clan.tag} className="card">
-                <div className="row row--between">
-                  <div>
-                    <h2 style={{ fontSize: '1.125rem' }}>{clan.name}</h2>
-                    <p className="hint">{clan.tag} · roster {clan.rosterSize} · {clan.lockedAt ? `locked ${formatDateTime(clan.lockedAt)}` : 'never locked'}</p>
-                  </div>
-                  <div className="row">
-                    <a className="button button--small" href={clanLink(clan.tag)} rel="noopener noreferrer" target="_blank">Clan link</a>
-                    <button type="button" className="button button--small" onClick={() => void lock(clan.tag)} disabled={busy}>Lock roster</button>
+                <div className="row" style={{ alignItems: 'flex-start', gap: 'var(--space-4)' }}>
+                  <ClanInitial name={clan.name} />
+                  <div className="row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 'var(--space-1)', flexGrow: 1 }}>
+                    <h2 className="card-title">{cleanText(clan.name, 40)}</h2>
+                    <div className="row" style={{ gap: 'var(--space-3)' }}>
+                      <span className="tag">{clan.tag}</span>
+                      {clan.memberCount != null ? <span className="card-text">{plural(clan.memberCount, 'member')}</span> : null}
+                      <span className="card-text">
+                        {clan.rosterSize === 0 ? 'No roster yet' : `${plural(clan.rosterSize, 'player')} on the roster`}
+                      </span>
+                      <span className="card-text">{clan.lockedAt ? `Locked ${formatDateTime(clan.lockedAt)}` : 'Never locked'}</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid--2" style={{ marginTop: 'var(--space-4)' }}>
-                  {clan.available ? [
-                    ['Missing', clan.missing, 'red'],
-                    ['New arrivals', clan.newArrivals, 'green'],
-                    ['Flagged', clan.flagged, 'accent'],
-                    ['Handled exits', clan.handled, 'muted'],
-                  ].map(([title, rows, tone]) => (
-                    <div key={String(title)} className="card">
-                      <h3 className="card-title">{String(title)} <Pill tone={tone as 'red' | 'green' | 'accent' | 'muted'}>{(rows as unknown[]).length}</Pill></h3>
-                      {(rows as { name: string; tag: string; note?: string | null }[]).length === 0 ? (
-                        <p className="hint">Nobody here.</p>
-                      ) : (
-                        <ul style={{ margin: 0, paddingLeft: '1rem' }}>
-                          {(rows as { name: string; tag: string; note?: string | null }[]).map((row) => (
-                            <li key={row.tag}><span>{row.name}</span> <span className="tag">{row.tag}</span>{row.note ? <span className="hint"> · {row.note}</span> : null}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )) : (
-                    <p className="hint" style={{ gridColumn: '1 / -1' }}>
-                      The game did not answer for this clan, so the four lists are not shown.
-                      Try again in a minute.
-                    </p>
-                  )}
+                <div className="row" style={{ marginTop: 'var(--space-4)' }}>
+                  <a className="button button--small" href={clanLink(clan.tag)} rel="noopener noreferrer" target="_blank">Clan link</a>
+                  <button type="button" className="button button--small" onClick={() => void lock(clan.tag)} disabled={busy}>Lock roster</button>
+                  <a className="button button--small" href={chocolateClashLink(clan.tag)} rel="noopener noreferrer" target="_blank">Chocolate Clash</a>
+                  <a className="button button--small" href={fwaPointsLink(clan.tag)} rel="noopener noreferrer" target="_blank">Points</a>
                 </div>
+
+                {!clan.available ? (
+                  <p className="hint" style={{ marginTop: 'var(--space-4)' }}>
+                    The game did not answer for this clan, so the four lists are not shown.
+                    Try again in a minute.
+                  </p>
+                ) : clan.rosterSize === 0 ? (
+                  <p className="hint" style={{ marginTop: 'var(--space-4)' }}>Lock this clan&apos;s roster to start tracking.</p>
+                ) : (
+                  shownLists.map((list) => {
+                    const rows = clan[list.key]
+
+                    return (
+                      <div key={list.key}>
+                        <div className="divider" style={{ margin: 'var(--space-4) 0' }} />
+                        <h3 className="card-title">{list.title} <Pill>{rows.length}</Pill></h3>
+                        {rows.length === 0 ? (
+                          <p className="hint">Nobody here.</p>
+                        ) : (
+                          <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-2)' }}>
+                            {rows.map((row) => (
+                              <div key={`${list.key}-${row.tag}`} className="row">
+                                <span>{cleanText(row.name, 40)}</span>
+                                <span className="tag">{row.tag}</span>
+                                <Pill tone={list.tone}>{list.state}</Pill>
+                                {row.note ? <span className="hint">{row.note}</span> : null}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })
+                )}
               </section>
             ))}
           </div>

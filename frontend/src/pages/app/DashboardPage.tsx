@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, ClipboardList, Hammer, LifeBuoy, Megaphone, UserRound } from 'lucide-react'
+import { ArrowRight, Bell, ClipboardList, Hammer, LifeBuoy, Megaphone, UserRound } from 'lucide-react'
 import { EmptyState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { AppLayout } from '../../components/AppLayout'
 import { InstallPrompt } from '../../components/InstallPrompt'
@@ -9,18 +9,21 @@ import { formatDateTime, levelLabel } from '../../lib/format'
 import type { PulsePage } from '../../lib/types'
 import { linkifyText } from '../PulsePage'
 
-const QUICK_LINKS = [
-  { to: '/app/profile', label: 'Your profile', text: 'Logins and Clash accounts', icon: UserRound },
-  { to: '/app/upgrades', label: 'Upgrade tracker', text: 'Paste a village export', icon: Hammer },
-  { to: '/app/help', label: 'Help Desk', text: 'Ask the leaders a question', icon: LifeBuoy },
-  { to: '/cwl', label: 'CWL board', text: 'Which clans are open', icon: ClipboardList },
-]
+const PROFILE = { to: '/app/profile', label: 'Your profile', text: 'Logins and Clash accounts', icon: UserRound }
+const UPGRADES = { to: '/app/upgrades', label: 'Upgrade tracker', text: 'Paste a village export', icon: Hammer }
+const HELP = { to: '/app/help', label: 'Help Desk', text: 'Ask the leaders a question', icon: LifeBuoy }
+const NOTIFICATIONS = { to: '/app/notifications', label: 'Notifications', text: 'Your bell, per kind', icon: Bell }
+const CWL_BOARD = { to: '/cwl', label: 'CWL board', text: 'Which clans are open', icon: ClipboardList }
 
 export function DashboardPage() {
   const { viewer } = useSession()
   const pulse = useApi<PulsePage>('/api/public/pulse?page=1')
 
   const name = viewer?.displayName?.trim() || 'Clasher'
+  const isMember = (viewer?.level ?? 'guest') !== 'guest'
+  const quickLinks = isMember
+    ? [PROFILE, UPGRADES, HELP, CWL_BOARD]
+    : [PROFILE, UPGRADES, NOTIFICATIONS, HELP]
 
   return (
     <AppLayout>
@@ -38,16 +41,16 @@ export function DashboardPage() {
         </PageHeader>
 
         <div className="grid grid--2">
-          {QUICK_LINKS.map((link) => {
+          {quickLinks.map((link) => {
             const Icon = link.icon
             return (
               <Link key={link.to} to={link.to} className="card card--interactive">
                 <h2 className="card-title">
-                  <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+                  <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                   {link.label}
                 </h2>
                 <p className="card-text">{link.text}</p>
-                <span className="row" style={{ marginTop: 'var(--space-3)', color: 'var(--color-accent-strong)', fontSize: '0.875rem' }}>
+                <span className="row" style={{ marginTop: 'var(--space-3)', color: 'var(--color-accent-strong)', fontSize: 'var(--text-footer)' }}>
                   Open <ArrowRight size={14} aria-hidden="true" />
                 </span>
               </Link>
@@ -58,7 +61,7 @@ export function DashboardPage() {
         <section className="section">
           <div className="section-head">
             <h2>
-              <Megaphone size={20} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-0.15em', marginRight: '0.4rem', color: 'var(--color-accent)' }} />
+              <Megaphone size={20} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-0.15em', marginRight: 'var(--space-1)', color: 'var(--color-accent-strong)' }} />
               Latest from Pulse
             </h2>
             <Link to="/pulse" className="button button--small">All news</Link>

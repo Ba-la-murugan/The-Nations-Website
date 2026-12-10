@@ -100,6 +100,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
         return {
           tag,
           name: members?.name ?? tag,
+          memberCount: members ? members.members.length : null,
           rosterSize: roster.rows.length,
           lockedAt: header.rows[0] ? new Date(header.rows[0].locked_at).toISOString() : null,
           // When the game does not answer, the lists are not guessed: the page

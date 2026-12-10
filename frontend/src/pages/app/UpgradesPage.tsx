@@ -17,7 +17,7 @@ export function UpgradesPage() {
 
           <div className="card card--glow">
             <h2 className="card-title">
-              <Hammer size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+              <Hammer size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
               The tracker is not open yet
             </h2>
             <p className="card-text">

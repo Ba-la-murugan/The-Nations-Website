@@ -9,12 +9,120 @@ import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { formatDateTime, timeAgo } from '../../lib/format'
 import { firstLine, renderMarkdown } from '../../lib/markdown'
-import type { HelpPost, HelpPostSummary } from '../../lib/types'
+import type { HelpComment, HelpEvent, HelpPost, HelpPostSummary } from '../../lib/types'
 
 type HelpList = { items: HelpPostSummary[]; page: number; hasMore: boolean }
 
+type ThreadEntry =
+  | { kind: 'comment'; at: string; comment: HelpComment }
+  | { kind: 'event'; at: string; event: HelpEvent }
+
 function StateBadge({ state }: { state: 'open' | 'closed' }) {
   return state === 'open' ? <Pill tone="green">Open</Pill> : <Pill tone="muted">Closed</Pill>
+}
+
+function clashTag(tag: string): string {
+  return tag.startsWith('#') ? tag : `#${tag}`
+}
+
+function initials(name: string | null): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  return parts.slice(0, 2).map((part) => part[0].toUpperCase()).join('')
+}
+
+// The picture has no shared class yet, so its circle is built from tokens only.
+function WriterAvatar({ name, pictureUrl }: { name: string | null; pictureUrl: string | null }) {
+  const shape: React.CSSProperties = {
+    width: 'var(--space-10)',
+    height: 'var(--space-10)',
+    flexShrink: 0,
+    borderRadius: 'var(--radius-pill)',
+    border: '1px solid var(--color-border-strong)',
+    background: 'var(--color-page-2)',
+  }
+
+  if (pictureUrl) {
+    return <img src={pictureUrl} alt="" loading="lazy" style={{ ...shape, objectFit: 'cover' }} />
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        ...shape,
+        display: 'grid',
+        placeItems: 'center',
+        color: 'var(--color-muted)',
+        fontSize: 'var(--text-label)',
+        fontWeight: 600,
+      }}
+    >
+      {initials(name)}
+    </span>
+  )
+}
+
+const headerStrip: React.CSSProperties = {
+  margin: 'calc(var(--space-6) * -1) calc(var(--space-6) * -1) var(--space-4)',
+  padding: 'var(--space-3) var(--space-6)',
+  borderBottom: '1px solid var(--color-border)',
+  borderRadius: 'calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0',
+  background: 'var(--color-page-2)',
+  alignItems: 'flex-start',
+}
+
+function WriterHeader({
+  name,
+  pictureUrl,
+  createdAt,
+  editedAt,
+  admin = false,
+  action,
+  children,
+}: {
+  name: string | null
+  pictureUrl: string | null
+  createdAt: string
+  editedAt: string | null
+  admin?: boolean
+  action?: React.ReactNode
+  children?: React.ReactNode
+}) {
+  return (
+    <header className="row row--between" style={headerStrip}>
+      <div className="row" style={{ alignItems: 'flex-start', gap: 'var(--space-3)' }}>
+        <WriterAvatar name={name} pictureUrl={pictureUrl} />
+        <div className="stack" style={{ gap: 'var(--space-1)' }}>
+          <div className="row" style={{ gap: 'var(--space-2)' }}>
+            <span style={{ fontSize: 'var(--text-card-title)', fontWeight: 600 }}>{name ?? 'A member'}</span>
+            {admin ? <Pill tone="accent">Admin</Pill> : null}
+          </div>
+          <span className="hint" title={formatDateTime(createdAt)}>
+            <time dateTime={createdAt}>{timeAgo(createdAt)}</time>
+            {editedAt ? <> · edited</> : null}
+          </span>
+          {children}
+        </div>
+      </div>
+      {action}
+    </header>
+  )
+}
+
+function EventLine({ event }: { event: HelpEvent }) {
+  const Icon = event.kind === 'closed' ? Lock : Unlock
+
+  return (
+    <p className="row hint" style={{ gap: 'var(--space-2)', margin: 0, padding: '0 var(--space-2)' }}>
+      <Icon size={14} aria-hidden="true" />
+      <span>
+        <strong style={{ color: 'var(--color-text)' }}>{event.actorName ?? 'An admin'}</strong>{' '}
+        {event.kind === 'closed' ? 'closed' : 'reopened'} this ·{' '}
+        <span title={formatDateTime(event.createdAt)}>{timeAgo(event.createdAt)}</span>
+      </span>
+    </p>
+  )
 }
 
 export function HelpListPage() {
@@ -93,7 +201,7 @@ export function HelpListPage() {
             {(list.data?.items ?? []).map((post) => (
               <Link key={post.id} to={`/app/help/${post.number}`} className="card card--interactive">
                 <div className="row row--between" style={{ alignItems: 'baseline' }}>
-                  <strong>#{post.number}</strong>
+                  <h2 className="card-title" style={{ margin: 0 }}>#{post.number}</h2>
                   <StateBadge state={post.state} />
                 </div>
                 <p className="card-text" style={{ marginTop: 'var(--space-2)' }}>
@@ -195,15 +303,24 @@ export function HelpThreadPage() {
   const data = post.data
   const isAdmin = data.level === 'admin' || data.level === 'owner'
 
+  // S25: one thread, oldest first, with the events in their place between the comments.
+  const thread: ThreadEntry[] = [
+    ...data.comments.map((item) => ({ kind: 'comment' as const, at: item.createdAt, comment: item })),
+    ...data.events.map((item) => ({ kind: 'event' as const, at: item.createdAt, event: item })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+
   return (
     <AppLayout>
       <div className="page" style={{ maxWidth: '52rem' }}>
         <Link to="/app/help" className="button button--ghost button--small"><ArrowLeft size={15} aria-hidden="true" />Your posts</Link>
 
-        <div className="row row--between" style={{ margin: 'var(--space-4) 0' }}>
-          <h1 style={{ fontSize: '1.5rem' }}>Post #{data.number}</h1>
-          <div className="row">
+        <div className="row row--between" style={{ margin: 'var(--space-4) 0 var(--space-6)' }}>
+          <div className="row" style={{ gap: 'var(--space-3)' }}>
+            <h1>Post #{data.number}</h1>
             <StateBadge state={data.state} />
+          </div>
+          <div className="row">
+            {isAdmin ? <Pill tone="muted">Admin view</Pill> : null}
             {isAdmin ? (
               data.state === 'open' ? (
                 <button type="button" className="button button--small" onClick={() => void setState('closed')} disabled={busy}>
@@ -222,14 +339,36 @@ export function HelpThreadPage() {
 
         <div className="stack">
           <article className="card">
-            <div className="row row--between" style={{ marginBottom: 'var(--space-3)' }}>
-              <div className="row">
-                <strong>{data.writer.name ?? 'A member'}</strong>
-                <span className="hint">{formatDateTime(data.createdAt)}</span>
-                {data.editedAt ? <span className="hint">edited</span> : null}
-              </div>
-              {isAdmin ? <Pill tone="accent">Admin view</Pill> : null}
-            </div>
+            <WriterHeader
+              name={data.writer.name}
+              pictureUrl={data.writer.pictureUrl}
+              createdAt={data.createdAt}
+              editedAt={data.editedAt}
+              action={!editing ? (
+                <button
+                  type="button"
+                  className="button button--ghost button--small"
+                  onClick={() => { setEditing(true); setBody(data.body) }}
+                >
+                  Edit
+                </button>
+              ) : undefined}
+            >
+              {isAdmin ? (
+                // S25 wants the writer's level too, but the API sends the viewer's level, so only the accounts show.
+                <div className="row" style={{ gap: 'var(--space-1)' }}>
+                  {data.accounts && data.accounts.length > 0 ? (
+                    data.accounts.map((account) => (
+                      <Pill key={account.tag} tone="muted">
+                        {account.name ? `${account.name} · ${clashTag(account.tag)}` : clashTag(account.tag)}
+                      </Pill>
+                    ))
+                  ) : (
+                    <span className="hint">No linked Clash accounts</span>
+                  )}
+                </div>
+              ) : null}
+            </WriterHeader>
 
             {editing ? (
               <div className="stack">
@@ -240,39 +379,26 @@ export function HelpThreadPage() {
                 </div>
               </div>
             ) : (
-              <>
-                <div className="prose">{renderMarkdown(data.body)}</div>
-                <button
-                  type="button"
-                  className="button button--small"
-                  style={{ marginTop: 'var(--space-3)' }}
-                  onClick={() => { setEditing(true); setBody(data.body) }}
-                >
-                  Edit
-                </button>
-              </>
+              <div className="prose">{renderMarkdown(data.body)}</div>
             )}
           </article>
 
-          {data.events.map((event) => (
-            <p key={event.id} className="hint" style={{ textAlign: 'center' }}>
-              {event.kind === 'closed' ? <Lock size={12} aria-hidden="true" /> : <Unlock size={12} aria-hidden="true" />}{' '}
-              {event.actorName ?? 'An admin'} {event.kind === 'closed' ? 'closed' : 'reopened'} this · {timeAgo(event.createdAt)}
-            </p>
-          ))}
-
-          {data.comments.map((item) => (
-            <article key={item.id} className="card">
-              <div className="row row--between" style={{ marginBottom: 'var(--space-2)' }}>
-                <div className="row">
-                  <strong>{item.writer.name ?? 'A member'}</strong>
-                  {item.byAdmin ? <Pill tone="accent">Admin</Pill> : null}
-                  <span className="hint">{formatDateTime(item.createdAt)}</span>
-                </div>
-              </div>
-              <div className="prose">{renderMarkdown(item.body)}</div>
-            </article>
-          ))}
+          {thread.map((entry) =>
+            entry.kind === 'comment' ? (
+              <article key={entry.comment.id} className="card">
+                <WriterHeader
+                  name={entry.comment.writer.name}
+                  pictureUrl={entry.comment.writer.pictureUrl}
+                  createdAt={entry.comment.createdAt}
+                  editedAt={entry.comment.editedAt}
+                  admin={entry.comment.byAdmin}
+                />
+                <div className="prose">{renderMarkdown(entry.comment.body)}</div>
+              </article>
+            ) : (
+              <EventLine key={entry.event.id} event={entry.event} />
+            ),
+          )}
         </div>
 
         <form className="card stack" style={{ marginTop: 'var(--space-6)' }} onSubmit={addComment}>
