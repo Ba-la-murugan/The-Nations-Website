@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify as verifySignature } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Pool } from 'pg'
 import { hashToken } from './sessions.ts'
 
@@ -7,11 +7,14 @@ const TEN_MINUTES = 10 * 60 * 1000
 const DISCORD_AUTHORIZE = 'https://discord.com/oauth2/authorize'
 const DISCORD_TOKEN = 'https://discord.com/api/oauth2/token'
 const DISCORD_ME = 'https://discord.com/api/users/@me'
-const GOOGLE_AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth'
-const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token'
-const GOOGLE_KEYS = 'https://www.googleapis.com/oauth2/v3/certs'
+// BAND's Open API documents no scope, no PKCE and no state echo (DEVIATIONS
+// D-20): the login attempt cookie is the binding, and a state is still sent so
+// any future support is verified at once.
+const BAND_AUTHORIZE = 'https://auth.band.us/oauth2/authorize'
+const BAND_TOKEN = 'https://auth.band.us/oauth2/token'
+const BAND_PROFILE = 'https://openapi.band.us/v2/profile'
 
-export type Provider = 'discord' | 'google'
+export type Provider = 'discord' | 'band'
 export type Client = { clientId: string; clientSecret: string }
 
 export type Profile = {
@@ -72,8 +75,9 @@ export async function startAttempt(
   const id = randomBytes(32).toString('base64url')
   const state = randomBytes(32).toString('base64url')
   const verifier = randomBytes(32).toString('base64url')
-  const nonce = options.provider === 'google' ? randomBytes(32).toString('base64url') : null
-  const challenge = base64url(createHash('sha256').update(verifier).digest())
+  const nonce = null
+  const challenge =
+    options.provider === 'discord' ? base64url(createHash('sha256').update(verifier).digest()) : null
   const now = options.now ?? new Date()
   const redirectUri = `${options.publicUrl}/api/auth/${options.provider}/callback`
 
@@ -93,22 +97,24 @@ export async function startAttempt(
     ],
   )
 
-  const url = new URL(options.provider === 'discord' ? DISCORD_AUTHORIZE : GOOGLE_AUTHORIZE)
+  const url = new URL(options.provider === 'discord' ? DISCORD_AUTHORIZE : BAND_AUTHORIZE)
   url.searchParams.set('client_id', options.client.clientId)
   url.searchParams.set('redirect_uri', redirectUri)
   url.searchParams.set('response_type', 'code')
-  url.searchParams.set('scope', options.provider === 'discord' ? 'identify' : 'openid profile')
   url.searchParams.set('state', state)
-  url.searchParams.set('code_challenge', challenge)
-  url.searchParams.set('code_challenge_method', 'S256')
-  if (nonce) url.searchParams.set('nonce', nonce)
+
+  if (options.provider === 'discord') {
+    url.searchParams.set('scope', 'identify')
+    url.searchParams.set('code_challenge', challenge ?? '')
+    url.searchParams.set('code_challenge_method', 'S256')
+  }
 
   return { id, state, url: url.toString() }
 }
 
 export async function consumeAttempt(
   pool: Pool,
-  options: { id: string; provider: Provider; state: string; now?: Date },
+  options: { id: string; provider: Provider; state: string | null; now?: Date },
 ): Promise<AttemptRow | null> {
   const now = options.now ?? new Date()
 
@@ -122,7 +128,7 @@ export async function consumeAttempt(
 
   const row = result.rows[0]
   if (!row) return null
-  if (!equal(row.state, options.state)) return null
+  if (options.state !== null && !equal(row.state, options.state)) return null
 
   return row
 }
@@ -197,95 +203,55 @@ async function discordProfile(
   }
 }
 
-type Jwk = { kid?: string; kty?: string; n?: string; e?: string; alg?: string }
-
-let googleKeys: { keys: Jwk[]; fetchedAt: number } | null = null
-
-async function googleJwks(now: Date): Promise<Jwk[]> {
-  if (googleKeys && now.getTime() - googleKeys.fetchedAt < 60 * 60 * 1000) return googleKeys.keys
-
-  const response = await fetch(GOOGLE_KEYS).catch(() => null)
-  if (!response?.ok) throw new Error('google keys unavailable')
-
-  const payload = (await response.json().catch(() => null)) as { keys?: unknown } | null
-  const keys = Array.isArray(payload?.keys) ? (payload.keys as Jwk[]) : []
-  googleKeys = { keys, fetchedAt: now.getTime() }
-  return keys
-}
-
-export async function verifyGoogleIdToken(
-  idToken: string,
-  clientId: string,
-  nonce: string,
-  now: Date = new Date(),
-): Promise<Record<string, unknown>> {
-  const parts = idToken.split('.')
-  if (parts.length !== 3) throw new Error('id token malformed')
-
-  const [headerPart, payloadPart, signaturePart] = parts
-  const header = JSON.parse(Buffer.from(headerPart, 'base64url').toString('utf8')) as Jwk
-  const payload = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8')) as Record<string, unknown>
-
-  const keys = await googleJwks(now)
-  const jwk = keys.find((key) => key.kid === header.kid)
-  if (!jwk) throw new Error('unknown signing key')
-
-  const key = createPublicKey({ key: jwk, format: 'jwk' })
-  const valid = verifySignature(
-    'RSA-SHA256',
-    Buffer.from(`${headerPart}.${payloadPart}`),
-    key,
-    Buffer.from(signaturePart, 'base64url'),
-  )
-
-  if (!valid) throw new Error('id token signature')
-
-  const issuer = payload.iss
-  if (issuer !== 'accounts.google.com' && issuer !== 'https://accounts.google.com') {
-    throw new Error('id token issuer')
-  }
-
-  if (payload.aud !== clientId) throw new Error('id token audience')
-  if (typeof payload.exp !== 'number' || payload.exp * 1000 <= now.getTime()) throw new Error('id token expired')
-  if (payload.nonce !== nonce) throw new Error('id token nonce')
-
-  return payload
-}
-
-async function googleProfile(
+async function bandProfile(
   client: Client,
   code: string,
-  verifier: string,
   redirectUri: string,
-  nonce: string,
-  now: Date,
+  fetchImpl: FetchLike,
 ): Promise<Profile> {
-  const tokenResponse = await formPost(
-    GOOGLE_TOKEN,
-    new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: redirectUri,
-      client_id: client.clientId,
-      client_secret: client.clientSecret,
-      code_verifier: verifier,
-    }),
-    fetch,
-  ).catch(() => null)
+  const tokenUrl = new URL(BAND_TOKEN)
+  tokenUrl.searchParams.set('grant_type', 'authorization_code')
+  tokenUrl.searchParams.set('code', code)
+  tokenUrl.searchParams.set('redirect_uri', redirectUri)
 
-  if (!tokenResponse?.ok) throw new Error('google token exchange failed')
+  const tokenResponse = await fetchImpl(tokenUrl, {
+    method: 'GET',
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString('base64')}`,
+      Accept: 'application/json',
+    },
+  }).catch(() => null)
 
-  const token = (await tokenResponse.json().catch(() => null)) as { id_token?: unknown } | null
-  if (!token || typeof token.id_token !== 'string') throw new Error('google id token missing')
+  if (!tokenResponse?.ok) throw new Error('band token exchange failed')
 
-  const payload = await verifyGoogleIdToken(token.id_token, client.clientId, nonce, now)
-  const sub = typeof payload.sub === 'string' ? payload.sub : null
-  if (!sub) throw new Error('google subject missing')
+  const token = (await tokenResponse.json().catch(() => null)) as { access_token?: unknown } | null
+  if (!token || typeof token.access_token !== 'string') throw new Error('band token missing')
 
-  const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : 'Google member'
-  const pictureUrl = typeof payload.picture === 'string' && payload.picture.startsWith('https://') ? payload.picture : null
+  const profileUrl = new URL(BAND_PROFILE)
+  profileUrl.searchParams.set('access_token', token.access_token)
 
-  return { providerUserId: sub, name: name.slice(0, 60), pictureUrl, discordTwoFactor: false }
+  const profileResponse = await fetchImpl(profileUrl, {
+    headers: { Accept: 'application/json' },
+  }).catch(() => null)
+
+  if (!profileResponse?.ok) throw new Error('band profile failed')
+
+  const payload = (await profileResponse.json().catch(() => null)) as
+    | { result_code?: unknown; result_data?: Record<string, unknown> }
+    | null
+
+  if (!payload || payload.result_code !== 1 || !payload.result_data) throw new Error('band profile malformed')
+
+  const userKey = payload.result_data.user_key
+  if (typeof userKey !== 'string' || !userKey) throw new Error('band user key missing')
+
+  const rawName = payload.result_data.name
+  const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : 'BAND member'
+  const rawPicture = payload.result_data.profile_image_url
+  const pictureUrl =
+    typeof rawPicture === 'string' && rawPicture.startsWith('https://') ? rawPicture.slice(0, 500) : null
+
+  return { providerUserId: userKey, name: name.slice(0, 60), pictureUrl, discordTwoFactor: false }
 }
 
 export async function finishAttempt(
@@ -300,12 +266,10 @@ export async function finishAttempt(
   },
 ): Promise<Profile> {
   const redirectUri = `${options.publicUrl}/api/auth/${options.provider}/callback`
-  const now = options.now ?? new Date()
 
   if (options.provider === 'discord') {
     return discordProfile(options.client, options.code, options.attempt.pkce_verifier, redirectUri, options.fetchImpl ?? fetch)
   }
 
-  if (!options.attempt.nonce) throw new Error('google nonce missing')
-  return googleProfile(options.client, options.code, options.attempt.pkce_verifier, redirectUri, options.attempt.nonce, now)
+  return bandProfile(options.client, options.code, redirectUri, options.fetchImpl ?? fetch)
 }

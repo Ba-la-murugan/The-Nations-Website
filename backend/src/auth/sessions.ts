@@ -25,7 +25,7 @@ export type SessionRow = {
 export async function createSession(
   pool: Pool,
   personId: string,
-  provider: 'discord' | 'google',
+  provider: 'discord' | 'band',
   discordTwoFactor: boolean,
   now: Date = new Date(),
 ): Promise<string> {

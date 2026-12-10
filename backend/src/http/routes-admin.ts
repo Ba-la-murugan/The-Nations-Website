@@ -320,9 +320,9 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
           lastError: services.config.discord ? null : 'Not set up yet.',
         },
         {
-          name: 'Google login',
+          name: 'BAND login',
           lastSuccess: null,
-          lastError: services.config.google ? null : 'Not set up yet.',
+          lastError: services.config.band ? null : 'Not set up yet.',
         },
         {
           name: 'Push',

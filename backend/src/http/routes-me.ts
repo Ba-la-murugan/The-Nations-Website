@@ -101,7 +101,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
   defineRoute(app, 'DELETE', '/api/me/logins/:provider', async (c) => {
     const viewer = c.get('viewer')!
     const provider = pathParam(c, 'provider')
-    if (provider !== 'discord' && provider !== 'google') throw new HttpError(404, 'Not found.')
+    if (provider !== 'discord' && provider !== 'band') throw new HttpError(404, 'Not found.')
 
     const count = await pool.query<{ count: string }>(
       'SELECT count(*)::text AS count FROM logins WHERE person_id = $1',

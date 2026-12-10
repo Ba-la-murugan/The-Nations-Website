@@ -20,7 +20,7 @@ export type Config = {
   warWeightsLink: string | null
   resultsViewUrl: string | null
   discord: OAuthClient | null
-  google: OAuthClient | null
+  band: OAuthClient | null
   push: PushKeys | null
 }
 
@@ -128,7 +128,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     warWeightsLink: httpsOrNull(env.WAR_WEIGHTS_LINK),
     resultsViewUrl: httpsOrNull(env.RESULTS_VIEW_URL),
     discord: readClient(env.DISCORD_CLIENT_ID, env.DISCORD_CLIENT_SECRET),
-    google: readClient(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET),
+    band: readClient(env.BAND_CLIENT_ID, env.BAND_CLIENT_SECRET),
     push:
       pushPublic && pushPrivate
         ? {

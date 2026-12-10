@@ -26,7 +26,7 @@ export function defaultConfig(overrides: Partial<Config> = {}): Config {
     warWeightsLink: null,
     resultsViewUrl: null,
     discord: null,
-    google: null,
+    band: null,
     push: null,
     ...overrides,
   }

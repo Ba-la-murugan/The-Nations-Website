@@ -56,7 +56,7 @@ Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
-The policy allows pictures from Discord's and Google's picture hosts and frames
+The policy allows pictures from Discord's and BAND's picture hosts and frames
 from `docs.google.com` only (the CWL results sheet). Nothing else is allowed.
 
 ## Caching

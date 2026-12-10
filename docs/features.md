@@ -70,7 +70,7 @@ Optional; each answers "not set up yet" without it:
 - `PUBLIC_URL`: the site's own address. When set, every change must carry a
   matching `Origin` header. Production always sets it.
 - `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` and
-  `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: logins.
+  `BAND_CLIENT_ID` / `BAND_CLIENT_SECRET`: logins.
 - `CLAN_WEIGHTS_LINK`, `WAR_WEIGHTS_LINK`, `RESULTS_VIEW_URL`: the three link
   buttons, each `https://`.
 - `BOT_WRITES`: `on` only when the bot page may write to schema `bot`.

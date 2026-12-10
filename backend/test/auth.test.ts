@@ -112,7 +112,7 @@ test('a login with the wrong state is refused and no person is made', async () =
 
 test('a login that is not set up answers plainly instead of redirecting', async () => {
   const instance = createApp(pool, { servePages: false, config: { publicUrl: 'https://thenations.test' } })
-  const response = await instance.request('/api/auth/google/start')
+  const response = await instance.request('/api/auth/band/start')
   expect(response.status).toBe(503)
   expect(await response.json()).toMatchObject({ reason: 'login-unavailable' })
 })
@@ -143,8 +143,8 @@ test('a second login is linked, and a login that belongs to someone else is refu
 
   const first = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [first, 'Link One'])
-  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'google', 'g-1')", [first])
-  const firstSession = await createSession(pool, first, 'google', false)
+  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-1')", [first])
+  const firstSession = await createSession(pool, first, 'band', false)
 
   const start = await instance.request('/api/auth/discord/start?link=1', {
     headers: { Cookie: `__Host-tn_session=${firstSession}` },
@@ -159,13 +159,13 @@ test('a second login is linked, and a login that belongs to someone else is refu
   expect(linked.headers.get('location')).toBe('/app')
 
   const logins = await pool.query('SELECT provider FROM logins WHERE person_id = $1 ORDER BY provider', [first])
-  expect(logins.rows.map((row) => row.provider)).toEqual(['discord', 'google'])
+  expect(logins.rows.map((row) => row.provider)).toEqual(['band', 'discord'])
 
   // A second person cannot link the same Discord account.
   const second = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [second, 'Link Two'])
-  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'google', 'g-2')", [second])
-  const secondSession = await createSession(pool, second, 'google', false)
+  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-2')", [second])
+  const secondSession = await createSession(pool, second, 'band', false)
 
   const startTwo = await instance.request('/api/auth/discord/start?link=1', {
     headers: { Cookie: `__Host-tn_session=${secondSession}` },
@@ -184,8 +184,8 @@ test('deleting an account needs a recent login and removes the person', async ()
   const instance = app()
   const id = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [id, 'Delete Me'])
-  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'google', 'g-3')", [id])
-  const session = await createSession(pool, id, 'google', false)
+  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-3')", [id])
+  const session = await createSession(pool, id, 'band', false)
 
   const response = await instance.request('/api/me', {
     method: 'DELETE',
@@ -209,14 +209,14 @@ test('one person cannot remove another person\'s push subscription', async () =>
     'Someone Else',
   ])
 
-  const endpoint = 'https://fcm.googleapis.com/fcm/send/one-device'
+  const endpoint = 'https://fcm.bandapis.com/fcm/send/one-device'
   await pool.query(
     `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
      VALUES ('sub-owner', $1, $2, 'key', 'secret')`,
     [owner, endpoint],
   )
 
-  const otherSession = await createSession(pool, other, 'google', false)
+  const otherSession = await createSession(pool, other, 'band', false)
   const removed = await instance.request('/api/push/subscriptions', {
     method: 'DELETE',
     headers: {
@@ -232,7 +232,7 @@ test('one person cannot remove another person\'s push subscription', async () =>
   const afterOther = await pool.query<{ person_id: string }>('SELECT person_id FROM push_subscriptions')
   expect(afterOther.rows).toEqual([{ person_id: owner }])
 
-  const ownerSession = await createSession(pool, owner, 'google', false)
+  const ownerSession = await createSession(pool, owner, 'band', false)
   const own = await instance.request('/api/push/subscriptions', {
     method: 'DELETE',
     headers: {
@@ -250,7 +250,7 @@ test('a push subscription is refused when its address is not on the allowlist', 
   const instance = app()
   const id = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [id, 'Device Owner'])
-  const session = await createSession(pool, id, 'google', false)
+  const session = await createSession(pool, id, 'band', false)
 
   const response = await instance.request('/api/push/subscriptions', {
     method: 'POST',
@@ -267,4 +267,83 @@ test('a push subscription is refused when its address is not on the allowlist', 
 
   expect(response.status).toBe(400)
   expect((await pool.query('SELECT 1 FROM push_subscriptions')).rowCount).toBe(0)
+})
+
+const BAND = { clientId: 'band-id', clientSecret: 'band-secret' }
+
+function bandApp(profile: Record<string, unknown>) {
+  const fetchImpl = (async (url: string | URL | Request) => {
+    const target = String(url)
+
+    if (target.startsWith('https://auth.band.us/oauth2/token')) {
+      return new Response(JSON.stringify({ access_token: 'band-token', user_key: 'band-1' }), { status: 200 })
+    }
+
+    if (target.startsWith('https://openapi.band.us/v2/profile')) {
+      return new Response(JSON.stringify(profile), { status: 200 })
+    }
+
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+
+  return createApp(pool, {
+    servePages: false,
+    config: { publicUrl: 'https://thenations.test', band: BAND },
+    fetchImpl,
+  })
+}
+
+test('a BAND login works without state, using the attempt cookie', async () => {
+  const instance = bandApp({
+    result_code: 1,
+    result_data: { user_key: 'band-1', name: 'Bo', profile_image_url: 'https://band.phinf.campmobile.net/p.jpg' },
+  })
+
+  const start = await instance.request('/api/auth/band/start')
+  expect(start.status).toBe(302)
+
+  const location = new URL(start.headers.get('location') ?? '')
+  expect(location.origin + location.pathname).toBe('https://auth.band.us/oauth2/authorize')
+  expect(location.searchParams.get('redirect_uri')).toBe('https://thenations.test/api/auth/band/callback')
+  expect(location.searchParams.get('state')).toBeTruthy()
+  expect(location.searchParams.get('code_challenge')).toBeNull()
+
+  const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+  expect(attemptCookie).toBeTruthy()
+
+  // BAND's documented redirect carries only the code.
+  const callback = await instance.request('/api/auth/band/callback?code=abc', {
+    headers: { Cookie: `__Host-tn_login=${attemptCookie}` },
+  })
+
+  expect(callback.status).toBe(302)
+  expect(callback.headers.get('location')).toBe('/app')
+
+  const sessionCookie = cookieValue(callback.headers.get('set-cookie'), '__Host-tn_session')
+  const me = await instance.request('/api/me', { headers: { Cookie: `__Host-tn_session=${sessionCookie}` } })
+  expect(await me.json()).toMatchObject({ loggedIn: true, displayName: 'Bo', discordTwoFactor: false })
+
+  const logins = await pool.query("SELECT provider FROM logins WHERE provider_user_id = 'band-1'")
+  expect(logins.rows[0]?.provider).toBe('band')
+})
+
+test('a BAND profile that answers with an error makes no person', async () => {
+  const instance = bandApp({ result_code: 0, result_data: {} })
+
+  const start = await instance.request('/api/auth/band/start')
+  const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+
+  const callback = await instance.request('/api/auth/band/callback?code=abc', {
+    headers: { Cookie: `__Host-tn_login=${attemptCookie}` },
+  })
+
+  expect(callback.headers.get('location')).toBe('/login?error=1')
+  const people = await pool.query('SELECT count(*)::int AS count FROM people')
+  expect(people.rows[0].count).toBe(0)
+})
+
+test('a BAND callback without the attempt cookie is refused', async () => {
+  const instance = bandApp({ result_code: 1, result_data: { user_key: 'band-2', name: 'No Cookie' } })
+  const callback = await instance.request('/api/auth/band/callback?code=abc')
+  expect(callback.headers.get('location')).toBe('/login?error=1')
 })

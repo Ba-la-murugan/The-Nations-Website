@@ -39,8 +39,8 @@ async function seed() {
   await pool.query(
     `INSERT INTO login_attempts (id_hash, provider, purpose, expires_at)
      VALUES
-       ('old-attempt', 'google', 'login', $1::timestamptz - interval '1 minute'),
-       ('live-attempt', 'google', 'login', $1::timestamptz + interval '10 minutes')`,
+       ('old-attempt', 'band', 'login', $1::timestamptz - interval '1 minute'),
+       ('live-attempt', 'band', 'login', $1::timestamptz + interval '10 minutes')`,
     [NOW],
   )
 
