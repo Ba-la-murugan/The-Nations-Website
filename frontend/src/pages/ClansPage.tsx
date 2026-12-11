@@ -1,12 +1,24 @@
 import { useState } from 'react'
-import { Check, Copy, ExternalLink, Shield, Users } from 'lucide-react'
-import { ErrorState, LoadingBlock, PageHeader, Pill, Reveal } from '../components/ui'
+import { Link } from 'react-router-dom'
+import { Check, Copy, Users } from 'lucide-react'
+import { ErrorState, LoadingBlock, PageHeader, Pill, Section } from '../components/ui'
 import { HOME_CLANS } from '../content/site'
 import { clanLink, cleanText } from '../lib/format'
 import { useApi } from '../lib/useApi'
 import type { PublicClans } from '../lib/types'
 
-function ClanBadge({ name }: { name: string }) {
+function ClanBadge({ name, badgeUrl }: { name: string; badgeUrl?: string | null }) {
+  if (badgeUrl) {
+    return (
+      <img
+        src={badgeUrl}
+        alt={`${name} clan badge`}
+        className="clan-badge-img clan-badge-img--lg"
+        loading="lazy"
+      />
+    )
+  }
+
   const initial = name.trim().charAt(0).toUpperCase() || 'N'
   return (
     <span
@@ -87,60 +99,64 @@ export function ClansPage() {
         <LoadingBlock label="Loading clans" rows={6} />
       ) : (
         <div className="grid grid--2">
-          {HOME_CLANS.map((seed, index) => {
+          {HOME_CLANS.map((seed) => {
             const live = liveByTag.get(seed.tag)
             const name = cleanText(live?.name ?? seed.name, 40)
             const members = live?.members
             const stateLabel = live?.warStateLabel ?? 'Not in war'
 
             return (
-              <Reveal key={seed.tag} delay={index * 50}>
-                <article className="card card--glow" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                  <div className="row" style={{ alignItems: 'flex-start' }}>
-                    <ClanBadge name={name} />
-                    <div style={{ minWidth: 0 }}>
-                      <h2 className="card-title" style={{ margin: 0 }}>{name}</h2>
-                      <div className="row" style={{ marginTop: 'var(--space-1)' }}>
-                        <span className="tag">{seed.tag}</span>
-                        <CopyTag tag={seed.tag} />
-                      </div>
+              <article key={seed.tag} className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                <div className="row" style={{ alignItems: 'flex-start' }}>
+                  <ClanBadge name={name} badgeUrl={live?.badgeUrl} />
+                  <div style={{ minWidth: 0 }}>
+                    <h2 className="card-title" style={{ margin: 0 }}>{name}</h2>
+                    <div className="row" style={{ marginTop: 'var(--space-1)' }}>
+                      <a
+                        href={clanLink(seed.tag)}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        className="tag tag-link"
+                        title={`Open ${name} in Clash of Clans`}
+                      >
+                        {seed.tag}
+                      </a>
+                      <CopyTag tag={seed.tag} />
                     </div>
                   </div>
+                </div>
 
-                  <p className="card-text" style={{ marginTop: 'var(--space-4)' }}>
-                    {seed.description}
-                  </p>
+                <p className="card-text" style={{ marginTop: 'var(--space-4)' }}>
+                  {seed.description}
+                </p>
 
-                  <div className="row" style={{ marginTop: 'var(--space-4)', marginBottom: 'var(--space-5)' }}>
-                    <Pill tone="muted">
-                      <Users size={13} aria-hidden="true" />
-                      {members === undefined ? 'Members unknown' : `${members} members`}
-                    </Pill>
-                    <Pill tone={STATE_TONE[live?.warState ?? 'unknown']}>{stateLabel}</Pill>
-                  </div>
-
-                  <a
-                    className="button button--primary"
-                    href={clanLink(seed.tag)}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                    style={{ marginTop: 'auto', alignSelf: 'flex-start' }}
-                  >
-                    <Shield size={16} aria-hidden="true" />
-                    Open in Clash of Clans
-                    <ExternalLink size={14} aria-hidden="true" />
-                  </a>
-                </article>
-              </Reveal>
+                <div className="row" style={{ marginTop: 'auto', paddingTop: 'var(--space-4)' }}>
+                  <Pill tone="muted">
+                    <Users size={13} aria-hidden="true" />
+                    {members === undefined ? 'Members unknown' : `${members}/50 members`}
+                  </Pill>
+                  <Pill tone={STATE_TONE[live?.warState ?? 'unknown']}>{stateLabel}</Pill>
+                </div>
+              </article>
             )
           })}
         </div>
       )}
 
-      <p className="hint" style={{ marginTop: 'var(--space-8)' }}>
-        A full clan? Open another home clan from the list, then say hello on BAND so a
-        leader knows who you are.
-      </p>
+      <Section title="Picking a home clan">
+        <div className="card">
+          <p className="card-text">
+            All six home clans share the same FWA war sync schedule, the same monthly CWL pool, and
+            the same BAND community. Click any clan tag above to open that clan directly in Clash of
+            Clans. If your first choice is full, pick another open clan from the list and say hello
+            on BAND so a leader can get you settled.
+          </p>
+          <p className="hint" style={{ marginTop: 'var(--space-3)' }}>
+            New to the family? Read the <Link to="/docs/how-to-join">how to join guide</Link> or
+            check how our <Link to="/fwa">FWA farm wars</Link> work.
+          </p>
+        </div>
+      </Section>
     </div>
   )
 }

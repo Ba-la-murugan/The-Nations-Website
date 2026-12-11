@@ -1,6 +1,7 @@
-import { CalendarDays, Gem, MessageCircle, Swords, Trophy, Users } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CalendarDays, Gem, Swords, Trophy, Users } from 'lucide-react'
 import { BAND_URL } from '../components/Shell'
-import { PageHeader, Reveal, Section } from '../components/ui'
+import { PageHeader, Section } from '../components/ui'
 import { ABOUT } from '../content/site'
 
 const TILE_ICONS = [ShieldCheckIcon, Swords, Trophy, Users]
@@ -32,33 +33,48 @@ export function AboutPage() {
           {ABOUT.tiles.map((tile, index) => {
             const Icon = TILE_ICONS[index] ?? CalendarDays
             return (
-              <Reveal key={tile.title} delay={index * 60}>
-                <div className="card" style={{ height: '100%' }}>
-                  <h3 className="card-title">
-                    <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
-                    {tile.title}
-                  </h3>
-                  <p className="card-text">{tile.text}</p>
-                </div>
-              </Reveal>
+              <div key={tile.title} className="card" style={{ height: '100%' }}>
+                <h3 className="card-title">
+                  <Icon size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+                  {tile.title}
+                </h3>
+                <p className="card-text">{tile.text}</p>
+              </div>
             )
           })}
+        </div>
+      </Section>
+
+      <Section title="What to expect when you join">
+        <div className="grid grid--3">
+          {ABOUT.whatToExpect.map((item) => (
+            <div key={item.title} className="card" style={{ height: '100%' }}>
+              <h3 className="card-title">{item.title}</h3>
+              <p className="card-text">{item.text}</p>
+            </div>
+          ))}
         </div>
       </Section>
 
       <Section title="Talk to us">
         <div className="card">
           <h3 className="card-title">
-            <MessageCircle size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+            <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
             BAND
           </h3>
           <p className="card-text">
-            Announcements, CWL sign-ups, chat, strategy and the family calendar. The quickest route
-            to a leader.
+            Announcements, CWL sign-ups, base links, war mail, and the family calendar all live on
+            BAND. It is the quickest way to reach a leader or find an open spot.
           </p>
-          <a className="button" href={BAND_URL} rel="noopener noreferrer" target="_blank" style={{ marginTop: 'var(--space-4)' }}>
-            Open BAND
-          </a>
+          <div className="row" style={{ marginTop: 'var(--space-4)' }}>
+            <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
+              <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
+              Open BAND
+            </a>
+            <Link className="button" to="/docs/how-to-join">
+              Read how to join
+            </Link>
+          </div>
         </div>
       </Section>
     </div>

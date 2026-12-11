@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Megaphone } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill, Reveal } from '../components/ui'
+import { BAND_URL } from '../components/Shell'
+import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill, Section } from '../components/ui'
 import { formatDateTime } from '../lib/format'
 import { useApi } from '../lib/useApi'
 import type { PulsePage as PulsePayload } from '../lib/types'
@@ -62,22 +64,20 @@ export function PulsePage() {
 
       {data && data.items.length > 0 ? (
         <div className="stack" style={{ gap: 'var(--space-4)' }}>
-          {data.items.map((item, index) => (
-            <Reveal key={item.id} delay={index * 50}>
-              <article className="card card--glow">
-                <div className="row row--between" style={{ alignItems: 'baseline' }}>
-                  <h3 className="card-title" style={{ margin: 0 }}>{item.title}</h3>
-                  <Pill tone="muted">
-                    <Megaphone size={12} aria-hidden="true" />
-                    {formatDateTime(item.createdAt)}
-                  </Pill>
-                </div>
-                <div className="card-text" style={{ marginTop: 'var(--space-3)' }}>
-                  {linkifyText(item.text)}
-                </div>
-                {item.editedAt ? <p className="hint" style={{ marginTop: 'var(--space-2)' }}>edited</p> : null}
-              </article>
-            </Reveal>
+          {data.items.map((item) => (
+            <article key={item.id} className="card">
+              <div className="row row--between" style={{ alignItems: 'baseline' }}>
+                <h3 className="card-title" style={{ margin: 0 }}>{item.title}</h3>
+                <Pill tone="muted">
+                  <Megaphone size={12} aria-hidden="true" />
+                  {formatDateTime(item.createdAt)}
+                </Pill>
+              </div>
+              <div className="card-text" style={{ marginTop: 'var(--space-3)' }}>
+                {linkifyText(item.text)}
+              </div>
+              {item.editedAt ? <p className="hint" style={{ marginTop: 'var(--space-2)' }}>edited</p> : null}
+            </article>
           ))}
         </div>
       ) : null}
@@ -103,6 +103,25 @@ export function PulsePage() {
           </button>
         </div>
       ) : null}
+
+      <Section title="What gets posted here">
+        <div className="card">
+          <p className="card-text">
+            Leaders post monthly CWL sign-up windows, war sync changes, Clan Games targets, and
+            family-wide updates on The Pulse. Logged-in members also get a notification in their
+            dashboard whenever a new announcement goes up.
+          </p>
+          <div className="row" style={{ marginTop: 'var(--space-4)' }}>
+            <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
+              <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
+              Open BAND
+            </a>
+            <Link className="button" to="/docs">
+              Read the docs
+            </Link>
+          </div>
+        </div>
+      </Section>
     </div>
   )
 }

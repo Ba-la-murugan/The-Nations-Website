@@ -59,15 +59,29 @@ export const PORTAL_CARDS = [
 
 export const ABOUT = {
   opening:
-    'We are The Nations, a community built exclusively for the Clash of Clans player who wants a serious home without losing the fun.',
+    'We are The Nations, a Clash of Clans family built for players who want organised wars, reliable loot, and an active community without unnecessary drama.',
   events:
-    'Our calendar runs on monthly CWL, Clan Games and Raid Weekends, with farm wars in between. Everything is announced on Pulse and organised in BAND.',
-  fwa: 'The Nations is a proud part of the Farm War Alliance, the group of clans that run arranged farm wars for steady loot and clan XP.',
+    'Our calendar follows a steady monthly rhythm: 50v50 Farm War Alliance wars run back-to-back between CWL weeks, Clan War Leagues run across matched satellite clans every month, and every weekend features coordinated Capital Raids alongside a full Clan Games push.',
+  fwa: 'The Nations is a proud member of the Farm War Alliance (FWA), a worldwide network of clans that match each other in arranged 50v50 wars for steady loot, war stars, and rapid clan XP while your heroes stay upgrading.',
   tiles: [
-    { title: 'FWA alliance', text: 'Arranged farm wars with partner clans, so every war is useful.' },
-    { title: 'Monthly CWL', text: 'Synchronised CWL across the family, with a place for every Town Hall.' },
-    { title: 'Clan Games', text: 'A shared push for the top reward tier every month.' },
-    { title: 'Raid weekends', text: 'Capital raids every weekend, with a plan posted before the first attack.' },
+    { title: 'FWA alliance', text: 'Arranged 50v50 farm wars with partner clans so you earn full war loot even while heroes are down.' },
+    { title: 'Monthly CWL', text: 'Synchronised CWL across dedicated league clans so every Town Hall level gets real war days and medals.' },
+    { title: 'Clan Games', text: 'A shared push to unlock every reward tier early every month across all six home clans.' },
+    { title: 'Raid weekends', text: 'Capital raids every weekend with clear upgrade priorities and shared medal farming.' },
+  ],
+  whatToExpect: [
+    {
+      title: 'One family across six home clans',
+      text: 'Whether you join Blast, Blood, Metal, Storm, Ice, or Zen, you share the same BAND headquarters, the same CWL pool, and the same rules.',
+    },
+    {
+      title: 'Clear war calls before every match',
+      text: 'Leaders post win or loss targets, attack windows, and base checks ahead of time so nobody has to guess what to hit.',
+    },
+    {
+      title: 'Room to upgrade at your own pace',
+      text: 'Because FWA wars do not require full hero availability, you can keep builders and heroes busy all month and step into CWL ready to play.',
+    },
   ],
 }
 
@@ -75,34 +89,74 @@ export const RULES = [
   {
     number: '01',
     title: 'Respect the alliance',
-    text: 'Treat every member, opponent and visitor with respect. No harassment, no hate, no drama in chat or in war.',
+    text: 'Treat every member, opponent, and visitor with respect. No harassment, hate speech, or personal attacks in clan chat, BAND, or Discord.',
+    details: [
+      'Keep disagreements calm and take personal issues to a leader in private.',
+      'Never trash-talk opposing clans or FWA partner clans during arranged matches.',
+    ],
   },
   {
     number: '02',
-    title: 'Take part',
-    text: 'Use your war attacks, join Clan Games and Raid Weekends, and tell a leader when real life keeps you away.',
+    title: 'Take part and communicate',
+    text: 'Use your war attacks on time, contribute to Clan Games and Raid Weekends, and let a leader know when real life keeps you away.',
+    details: [
+      'Follow the pinned war mail and attack within the announced window.',
+      'Real life always comes first: a quick heads-up in BAND keeps your spot safe.',
+    ],
   },
   {
     number: '03',
-    title: 'Share the strategy',
-    text: 'Post your layouts and attack plans in BAND, and help the next member learn the base you just beat.',
+    title: 'Follow FWA and CWL plans',
+    text: 'Keep an approved FWA war base ready for farm wars, follow the win/loss instructions, and move to your assigned CWL clan on time.',
+    details: [
+      'Never bring a regular trophy or war base into an FWA match without checking with a leader.',
+      'During CWL, use your strongest armies and follow your clan leader’s target plan.',
+    ],
   },
   {
     number: '04',
     title: 'Play clean',
-    text: 'Follow Supercell’s Terms of Service. No hacks, no mods, no bought accounts, no third-party tools that play for you.',
+    text: 'Follow Supercell’s Terms of Service at all times. No hacks, mods, bots, bought accounts, or third-party tools that play the game for you.',
+    details: [
+      'Only play accounts you personally own and control.',
+      'Any fair-play breach puts the whole family at risk and results in immediate removal.',
+    ],
   },
 ]
 
 export const FWA = {
   paragraphs: [
-    'FWA stands for Farm War Alliance: a group of hundreds of clans whose main goal is to match against each other in arranged wars.',
-    'Those wars are planned so both sides can harvest free loot, easy war stars and generous clan XP without the pressure of a random matchup.',
+    'FWA stands for Farm War Alliance: a global network of hundreds of Clash of Clans clans that synchronise war searches so they match against each other in arranged 50v50 wars.',
+    'Instead of burning dark elixir and pausing hero upgrades for random mismatches, both clans use easy-to-clear FWA layouts and follow a pre-decided win/loss lottery. Everyone earns consistent war loot, easy war stars, and fast clan XP.',
   ],
   tiles: [
-    { title: 'Maximised loot', text: 'Every arranged war is a reliable source of loot for every Town Hall.' },
-    { title: 'Guaranteed stars', text: 'Clear instructions before each war, so both sides get the result they planned.' },
-    { title: 'Rapid clan XP', text: 'Frequent wars mean faster clan levels and stronger perks for everyone.' },
+    { title: 'Maximised loot', text: 'Every arranged war delivers steady gold, elixir, and dark elixir even while your heroes are upgrading.' },
+    { title: 'Guaranteed stars', text: 'Clear war mail before every battle day explains exactly which bases to hit for stars and loot.' },
+    { title: 'Rapid clan XP', text: 'Back-to-back 50v50 wars level up clans quickly and keep donation perks active for everyone.' },
+  ],
+  steps: [
+    {
+      title: '1. Synchronised search',
+      text: 'All six home clans start their 50v50 war search together at the official FWA sync time to match another FWA clan.',
+    },
+    {
+      title: '2. Win or loss call',
+      text: 'The FWA lottery decides which clan takes the win and which takes the loss, keeping win rates fair across the alliance.',
+    },
+    {
+      title: '3. Easy FWA bases',
+      text: 'Every member activates an approved FWA layout with separated defences and exposed storages so attacks are quick and cheap.',
+    },
+    {
+      title: '4. Two simple attacks',
+      text: 'On win wars, hit your mirror for 3 stars and use your second hit for top loot. On loss wars, hit your mirror for 2 stars and collect loot.',
+    },
+  ],
+  checklist: [
+    'Copy an approved FWA base layout for your Town Hall level (links are posted in BAND and on the Bases page).',
+    'Turn on BAND notifications so you see war mail and sync reminders.',
+    'Keep heroes upgrading freely during farm wars: they are not required for FWA attacks.',
+    'Check your clan mail before attacking on battle day so you know whether it is a win war or a loss war.',
   ],
 }
 

@@ -265,7 +265,7 @@ export function AdminRecordPage() {
                     <td>{formatDateTime(row.at)}</td>
                     <td className="tag">{row.actorId.slice(0, 8)}</td>
                     <td>{row.action}</td>
-                    <td>{row.target ?? '—'}</td>
+                    <td>{row.target ?? '-'}</td>
                     <td>{row.fields.join(', ')}</td>
                   </tr>
                 ))}
