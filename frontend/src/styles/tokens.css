@@ -33,10 +33,14 @@
   --color-green: #adff2f;
   --color-green-text: #adff2f;
   --color-blue: #5865f2;
-  /* BAND brand green; the filled button uses it with near-black text (8.3:1). */
-  --color-band-solid: #00c73c;
-  --color-band-solid-hover: #21d957;
-  --color-band-contrast: #001a08;
+  /* Official BAND brand green (#00EE65) with dark forest ink (#002A19, 10.7:1). */
+  --color-band-solid: #00ee65;
+  --color-band-solid-hover: #00d85b;
+  --color-band-contrast: #002a19;
+  /* Official Discord blurple tuned for WCAG AA contrast with white text. */
+  --color-discord-solid: #4e5ce6;
+  --color-discord-solid-hover: #404cd1;
+  --color-discord-contrast: #ffffff;
 
   /* Focus and glows */
   --color-focus: #00e0ff;
@@ -68,6 +72,9 @@
   --color-red-text: #ff5a5a;
   --color-green: #adff2f;
   --color-green-text: #adff2f;
+  --color-band-solid: #00ee65;
+  --color-band-solid-hover: #00d85b;
+  --color-band-contrast: #002a19;
   --color-focus: #00e0ff;
   --glow-accent: rgb(0 224 255 / 0.3);
   --glow-red: rgb(237 9 9 / 0.4);
@@ -99,10 +106,14 @@
   --color-green: #84cc16;
   --color-green-text: #3f6212;
   --color-blue: #4256d4;
-  /* #00C73C is 2.27:1 on white; the filled button uses #0B7A2E (5.47:1). */
-  --color-band-solid: #0b7a2e;
-  --color-band-solid-hover: #065f26;
-  --color-band-contrast: #ffffff;
+  /* Official BAND brand green (#00EE65) with dark forest ink (#002A19, 10.7:1). */
+  --color-band-solid: #00ee65;
+  --color-band-solid-hover: #00d85b;
+  --color-band-contrast: #002a19;
+  /* Official Discord blurple tuned for WCAG AA contrast with white text. */
+  --color-discord-solid: #4e5ce6;
+  --color-discord-solid-hover: #404cd1;
+  --color-discord-contrast: #ffffff;
 
   /* #0E7490 measured at 5.13:1 on the light page; #06B6D4 is 2.33:1. */
   --color-focus: #0e7490;

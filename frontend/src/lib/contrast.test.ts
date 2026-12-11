@@ -39,6 +39,10 @@ const PAIRS: Array<[string, string, string]> = [
   ['light', '#b91c1c', '#ffffff'],
   ['light', '#3f6212', '#ffffff'],
   ['light', '#ffffff', '#0e7490'],
+  ['dark', '#002a19', '#00ee65'],
+  ['light', '#002a19', '#00ee65'],
+  ['dark', '#ffffff', '#4e5ce6'],
+  ['light', '#ffffff', '#4e5ce6'],
 ]
 
 for (const [theme, foreground, background] of PAIRS) {
