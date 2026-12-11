@@ -12,6 +12,7 @@ export type ClanView = {
   warState: WarState
   warStateLabel: string
   warEndTime: string | null
+  badgeUrl: string | null
   fetchedAt: string | null
 }
 
@@ -81,7 +82,7 @@ export async function homeClanData(
       const clan = client
         ? await cachedOrFetch<ClanInfo>(
             pool,
-            `clan:${tag}`,
+            `clan:v2:${tag}`,
             ONE_HOUR,
             () => client.getClan(tag),
             now,
@@ -111,6 +112,7 @@ export async function homeClanData(
         warState: war?.value.state ?? 'notInWar',
         warStateLabel: warLabel(war?.value.state ?? 'notInWar'),
         warEndTime: war?.value.endTime ?? null,
+        badgeUrl: clan.value.badgeUrl ?? null,
         fetchedAt: clan.fetchedAt.toISOString(),
       }
     }),

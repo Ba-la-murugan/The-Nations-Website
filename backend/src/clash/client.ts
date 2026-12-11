@@ -7,6 +7,7 @@ export type ClanInfo = {
   name: string
   members: number
   warLeague: string | null
+  badgeUrl: string | null
 }
 
 export type WarState = 'preparation' | 'inWar' | 'warEnded' | 'notInWar'
@@ -87,6 +88,17 @@ function numberIn(value: unknown, min: number, max: number): number | null {
     : null
 }
 
+function safeBadgeUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.hostname !== 'api-assets.clashofclans.com') return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 export function parseClan(value: unknown): ClanInfo | null {
   if (!isRecord(value)) return null
 
@@ -94,10 +106,14 @@ export function parseClan(value: unknown): ClanInfo | null {
   const name = clean(value.name, 40)
   const members = numberIn(value.members, 0, 50)
   const warLeague = isRecord(value.warLeague) ? clean(value.warLeague.name, 40) : null
+  const badgeUrls = isRecord(value.badgeUrls) ? value.badgeUrls : null
+  const badgeUrl = badgeUrls
+    ? safeBadgeUrl(badgeUrls.medium) ?? safeBadgeUrl(badgeUrls.large) ?? safeBadgeUrl(badgeUrls.small)
+    : null
 
   if (!TAG.test(tag) || !name || members === null) return null
 
-  return { tag, name, members, warLeague }
+  return { tag, name, members, warLeague, badgeUrl }
 }
 
 export function parseWar(value: unknown): WarInfo | null {

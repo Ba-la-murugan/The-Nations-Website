@@ -16,7 +16,26 @@ test('a clan answer passes only with every field the site shows', () => {
     name: 'Blast',
     members: 48,
     warLeague: null,
+    badgeUrl: null,
   })
+
+  expect(
+    parseClan({
+      tag: '#QPGPQ0RP',
+      name: 'Blast',
+      members: 48,
+      badgeUrls: { medium: 'https://api-assets.clashofclans.com/badges/200/test.png' },
+    })?.badgeUrl,
+  ).toBe('https://api-assets.clashofclans.com/badges/200/test.png')
+
+  expect(
+    parseClan({
+      tag: '#QPGPQ0RP',
+      name: 'Blast',
+      members: 48,
+      badgeUrls: { medium: 'https://evil.example/badge.png' },
+    })?.badgeUrl,
+  ).toBeNull()
 
   expect(parseClan({ tag: 'QPGPQ0RP', name: 'Blast', members: 48 })?.tag).toBe('#QPGPQ0RP')
   expect(parseClan({ tag: '#QPGPQ0RP', name: 'Blast' })).toBeNull()

@@ -35,7 +35,7 @@ export type Env = {
 // Every page and every answer carries these (S17, T-P1-04).
 const SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy':
-    "default-src 'self'; img-src 'self' data: https://cdn.discordapp.com https://band.phinf.campmobile.net; frame-src https://docs.google.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data: https://cdn.discordapp.com https://band.phinf.campmobile.net https://api-assets.clashofclans.com; frame-src https://docs.google.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
   'X-Frame-Options': 'DENY',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
