@@ -8,6 +8,9 @@ export type ClanInfo = {
   members: number
   warLeague: string | null
   badgeUrl: string | null
+  description: string | null
+  leader: string | null
+  coLeaders: string[]
 }
 
 export type WarState = 'preparation' | 'inWar' | 'warEnded' | 'notInWar'
@@ -110,10 +113,27 @@ export function parseClan(value: unknown): ClanInfo | null {
   const badgeUrl = badgeUrls
     ? safeBadgeUrl(badgeUrls.medium) ?? safeBadgeUrl(badgeUrls.large) ?? safeBadgeUrl(badgeUrls.small)
     : null
+  const description = clean(value.description, 400)
+
+  let leader: string | null = null
+  const coLeaders: string[] = []
+
+  if (Array.isArray(value.memberList)) {
+    for (const entry of value.memberList) {
+      if (!isRecord(entry)) continue
+      const memberName = clean(entry.name, 40)
+      if (!memberName) continue
+      if (entry.role === 'leader' && !leader) {
+        leader = memberName
+      } else if (entry.role === 'coLeader' && coLeaders.length < 50) {
+        coLeaders.push(memberName)
+      }
+    }
+  }
 
   if (!TAG.test(tag) || !name || members === null) return null
 
-  return { tag, name, members, warLeague, badgeUrl }
+  return { tag, name, members, warLeague, badgeUrl, description, leader, coLeaders }
 }
 
 export function parseWar(value: unknown): WarInfo | null {

@@ -17,6 +17,28 @@ test('a clan answer passes only with every field the site shows', () => {
     members: 48,
     warLeague: null,
     badgeUrl: null,
+    description: null,
+    leader: null,
+    coLeaders: [],
+  })
+
+  expect(
+    parseClan({
+      tag: '#QPGPQ0RP',
+      name: 'Blast',
+      members: 48,
+      description: 'Official FWA clan.\nJoin our BAND!',
+      memberList: [
+        { name: 'Chief', role: 'leader' },
+        { name: 'Ada', role: 'coLeader' },
+        { name: 'Bo', role: 'coLeader' },
+        { name: 'Cy', role: 'member' },
+      ],
+    }),
+  ).toMatchObject({
+    description: 'Official FWA clan. Join our BAND!',
+    leader: 'Chief',
+    coLeaders: ['Ada', 'Bo'],
   })
 
   expect(
@@ -147,7 +169,16 @@ test('live clan data is cached, and the saved value stands when the game fails',
   const client = {
     getClan: async (tag: string) => {
       if (!working) throw new ClashUnavailable()
-      return { tag, name: 'Blast', members: 48, warLeague: null }
+      return {
+        tag,
+        name: 'Blast',
+        members: 48,
+        warLeague: null,
+        badgeUrl: null,
+        description: 'Official FWA clan',
+        leader: 'Chief',
+        coLeaders: ['Ada'],
+      }
     },
     getClanMembers: async () => ({ name: 'Blast', members: [{ tag: '#AAA', name: 'Ada', role: 'member' }] }),
     getCurrentWar: async () => {
