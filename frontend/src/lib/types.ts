@@ -14,6 +14,8 @@ export type PublicClan = {
   warEndTime: string | null
   description: string | null
   badgeUrl: string | null
+  leader: string | null
+  coLeaders: string[]
 }
 
 export type PublicClans = {
