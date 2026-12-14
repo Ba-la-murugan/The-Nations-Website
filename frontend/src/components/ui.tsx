@@ -193,6 +193,38 @@ export function SupercellNotice() {
   )
 }
 
+export function ClanBadge({
+  name,
+  badgeUrl,
+  size = 'md',
+}: {
+  name: string
+  badgeUrl?: string | null
+  size?: 'sm' | 'md' | 'lg'
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const showImage = Boolean(badgeUrl) && failedUrl !== badgeUrl
+
+  if (showImage && badgeUrl) {
+    return (
+      <img
+        src={badgeUrl}
+        alt={`${name} clan badge`}
+        className={`clan-badge-img clan-badge-img--${size}`}
+        loading="lazy"
+        onError={() => setFailedUrl(badgeUrl)}
+      />
+    )
+  }
+
+  const initial = name.trim().charAt(0).toUpperCase() || 'N'
+  return (
+    <span aria-hidden="true" className={`clan-badge-fallback clan-badge-fallback--${size}`}>
+      {initial}
+    </span>
+  )
+}
+
 export function KeyValue({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="row" style={{ gap: 'var(--space-2)', alignItems: 'baseline' }}>
