@@ -11,15 +11,15 @@ import type { Overview, PublicClans } from '../lib/types'
 const HIGHLIGHTS = [
   {
     title: '50v50 FWA farm wars',
-    text: 'Back-to-back synchronised wars for steady loot and clan XP while your heroes keep upgrading.',
+    text: 'Back-to-back synced farm wars for easy loot and fast clan XP while your heroes stay upgrading.',
   },
   {
     title: 'Monthly CWL',
-    text: 'League-matched satellite clans every month so every Town Hall gets fair matchups and full medals.',
+    text: 'Matched satellite clans every month so every Town Hall gets fair matchups and full league medals.',
   },
   {
     title: 'One BAND community',
-    text: 'Shared war calls, CWL sign-ups, Clan Games pushes, and weekend Capital Raids in one place.',
+    text: 'War calls, CWL sign-ups, Clan Games pushes, and weekend Capital Raids all hanging out in one place.',
   },
 ] as const
 
@@ -32,7 +32,7 @@ export function HomePage() {
   const clanCount = overview.data?.clans ?? HOME_CLANS.length
   const memberCount = overview.data?.members
   const live = overview.data?.live === true
-  const memberText = overview.loading || memberCount === undefined ? '—' : memberCount.toLocaleString('en-GB')
+  const memberText = overview.loading || memberCount === undefined ? '—' : memberCount.toLocaleString('en-US')
 
   return (
     <div className="landing theme-dark">
@@ -40,8 +40,8 @@ export function HomePage() {
         <section className="landing-hero">
           <h1 className="landing-hero__title">The Nations</h1>
           <p className="landing-hero__text">
-            A Clash of Clans family of {clanCount} home clans running synchronised 50v50 farm wars,
-            monthly CWL, and one BAND community.
+            A chill Clash of Clans family with {clanCount} home clans, back-to-back 50v50 farm wars,
+            monthly CWL, and one active BAND community.
           </p>
           <div className="landing-hero__actions">
             <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
@@ -143,8 +143,8 @@ export function HomePage() {
           <section className="landing-cta" aria-labelledby="join-heading">
             <h2 id="join-heading">Ready to join the family?</h2>
             <p className="landing-cta__text">
-              Start in our official BAND community, or read the docs to see how farm wars and CWL
-              work.
+              Hop into our BAND community to grab a spot, or check out the docs to see how our farm
+              wars and CWL work.
             </p>
             <div className="landing-hero__actions">
               <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">

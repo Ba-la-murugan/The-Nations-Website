@@ -167,8 +167,8 @@ export function Footer() {
             The Nations
           </Link>
           <p className="footer__text">
-            A united Clash of Clans family alliance. Synchronized CWL, weekly Farm Wars, and a
-            community that plays together.
+            A Clash of Clans family that farms hard and plays together. Synced 50v50 farm wars,
+            monthly CWL, and one chill community.
           </p>
         </div>
 

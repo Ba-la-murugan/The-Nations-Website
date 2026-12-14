@@ -64,7 +64,7 @@ export function AboutPage() {
           </h3>
           <p className="card-text">
             Announcements, CWL sign-ups, base links, war mail, and the family calendar all live on
-            BAND. It is the quickest way to reach a leader or find an open spot.
+            BAND. Drop by anytime to say hi, reach a leader, or grab an open spot.
           </p>
           <div className="row" style={{ marginTop: 'var(--space-4)' }}>
             <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">

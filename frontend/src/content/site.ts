@@ -59,28 +59,28 @@ export const PORTAL_CARDS = [
 
 export const ABOUT = {
   opening:
-    'We are The Nations, a Clash of Clans family built for players who want organised wars, reliable loot, and an active community without unnecessary drama.',
+    'We are The Nations, a chill Clash of Clans family for players who want easy war loot, organized CWL, and a fun crew with zero drama.',
   events:
-    'Our calendar follows a steady monthly rhythm: 50v50 Farm War Alliance wars run back-to-back between CWL weeks, Clan War Leagues run across matched satellite clans every month, and every weekend features coordinated Capital Raids alongside a full Clan Games push.',
-  fwa: 'The Nations is a proud member of the Farm War Alliance (FWA), a worldwide network of clans that match each other in arranged 50v50 wars for steady loot, war stars, and rapid clan XP while your heroes stay upgrading.',
+    'There is always something going on here. We run back-to-back 50v50 FWA farm wars between CWL weeks, spin matched satellite clans for Clan War Leagues every month, crush Clan Games together, and hit Capital Raids every weekend.',
+  fwa: 'We are part of the Farm War Alliance (FWA), a huge network of clans that match up in arranged 50v50 wars so you can rack up war loot, stars, and clan XP while keeping your heroes upgrading nonstop.',
   tiles: [
-    { title: 'FWA alliance', text: 'Arranged 50v50 farm wars with partner clans so you earn full war loot even while heroes are down.' },
-    { title: 'Monthly CWL', text: 'Synchronised CWL across dedicated league clans so every Town Hall level gets real war days and medals.' },
-    { title: 'Clan Games', text: 'A shared push to unlock every reward tier early every month across all six home clans.' },
-    { title: 'Raid weekends', text: 'Capital raids every weekend with clear upgrade priorities and shared medal farming.' },
+    { title: 'FWA alliance', text: 'Arranged 50v50 farm wars with partner clans so you stack war loot even while your heroes are down.' },
+    { title: 'Monthly CWL', text: 'Synced CWL across dedicated league clans so every Town Hall gets real war days and full medals.' },
+    { title: 'Clan Games', text: 'All six home clans pitch in to max out every reward tier early each month.' },
+    { title: 'Raid weekends', text: 'Capital raids every weekend with clear upgrade priorities and plenty of raid medals.' },
   ],
   whatToExpect: [
     {
       title: 'One family across six home clans',
-      text: 'Whether you join Blast, Blood, Metal, Storm, Ice, or Zen, you share the same BAND headquarters, the same CWL pool, and the same rules.',
+      text: 'Whether you land in Blast, Blood, Metal, Storm, Ice, or Zen, you share the same BAND hangout, the same CWL pool, and the same rules.',
     },
     {
       title: 'Clear war calls before every match',
-      text: 'Leaders post win or loss targets, attack windows, and base checks ahead of time so nobody has to guess what to hit.',
+      text: 'Leaders post win or loss calls, attack windows, and base checks ahead of time so you never have to guess who to hit.',
     },
     {
       title: 'Room to upgrade at your own pace',
-      text: 'Because FWA wars do not require full hero availability, you can keep builders and heroes busy all month and step into CWL ready to play.',
+      text: 'Since FWA wars do not need your heroes up, you can keep builders and heroes busy all month and show up to CWL ready to crush it.',
     },
   ],
 }
@@ -126,17 +126,17 @@ export const RULES = [
 
 export const FWA = {
   paragraphs: [
-    'FWA stands for Farm War Alliance: a global network of hundreds of Clash of Clans clans that synchronise war searches so they match against each other in arranged 50v50 wars.',
+    'FWA stands for Farm War Alliance: a global network of hundreds of Clash of Clans clans that sync war searches so they match against each other in arranged 50v50 wars.',
     'Instead of burning dark elixir and pausing hero upgrades for random mismatches, both clans use easy-to-clear FWA layouts and follow a pre-decided win/loss lottery. Everyone earns consistent war loot, easy war stars, and fast clan XP.',
   ],
   tiles: [
-    { title: 'Maximised loot', text: 'Every arranged war delivers steady gold, elixir, and dark elixir even while your heroes are upgrading.' },
+    { title: 'Maxed-out loot', text: 'Every arranged war delivers steady gold, elixir, and dark elixir even while your heroes are upgrading.' },
     { title: 'Guaranteed stars', text: 'Clear war mail before every battle day explains exactly which bases to hit for stars and loot.' },
     { title: 'Rapid clan XP', text: 'Back-to-back 50v50 wars level up clans quickly and keep donation perks active for everyone.' },
   ],
   steps: [
     {
-      title: '1. Synchronised search',
+      title: '1. Synced search',
       text: 'All six home clans start their 50v50 war search together at the official FWA sync time to match another FWA clan.',
     },
     {
@@ -145,7 +145,7 @@ export const FWA = {
     },
     {
       title: '3. Easy FWA bases',
-      text: 'Every member activates an approved FWA layout with separated defences and exposed storages so attacks are quick and cheap.',
+      text: 'Every member activates an approved FWA layout with separated defenses and exposed storages so attacks are quick and cheap.',
     },
     {
       title: '4. Two simple attacks',
