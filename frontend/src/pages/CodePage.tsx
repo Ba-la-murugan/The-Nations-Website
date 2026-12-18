@@ -6,7 +6,7 @@ export function CodePage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Community constitution"
+        eyebrow="Family rules"
         title="Code of the Nations"
         lede="Four rules every member agrees to. They keep all six clans fair, active, and welcoming."
       />

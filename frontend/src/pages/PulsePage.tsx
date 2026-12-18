@@ -51,9 +51,9 @@ export function PulsePage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Live dispatches"
+        eyebrow="Updates"
         title="The Pulse"
-        lede="Announcements from the leaders. Everything the family needs to know, newest first."
+        lede="Announcements from the leaders, newest first."
       />
 
       {loading && !data ? <LoadingBlock label="Loading announcements" rows={2} /> : null}

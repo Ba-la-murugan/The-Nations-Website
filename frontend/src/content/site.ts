@@ -10,12 +10,12 @@ export type ClanSeed = {
 // The six home clans (LEGACY_MAP section 6). The tags are the setting the live
 // data uses (S3); the site builds every join link from the tag.
 export const HOME_CLANS: ClanSeed[] = [
-  { tag: '#QPGPQ0RP', name: 'Blast', description: 'Premier war clan focused on flawless attacks and high-tier CWL execution.' },
-  { tag: '#CYPJC0PJ', name: 'Blood', description: 'Relentless attackers specialising in advanced war strategies and farming.' },
-  { tag: '#220QRJLLY', name: 'Metal', description: 'Heavy defence and structured base layouts built for unshakeable war logs.' },
-  { tag: '#VCGQYJP2', name: 'Storm', description: 'Fast-paced, high activity clan dominating Raid Weekends and Clan Games.' },
-  { tag: '#C0GCU2CC', name: 'Ice', description: 'Calculated precision and calm play, maximising FWA war efficiency.' },
-  { tag: '#220RPYV8R', name: 'Zen', description: 'Mastery of strategy, peaceful farming, and consistent clan progression.' },
+  { tag: '#QPGPQ0RP', name: 'Blast', description: 'Focused on clean war attacks and high-tier CWL.' },
+  { tag: '#CYPJC0PJ', name: 'Blood', description: 'Active attackers focused on war strategy and steady farming.' },
+  { tag: '#220QRJLLY', name: 'Metal', description: 'Strong defense and solid base layouts for consistent war logs.' },
+  { tag: '#VCGQYJP2', name: 'Storm', description: 'High-activity clan pushing Raid Weekends and Clan Games.' },
+  { tag: '#C0GCU2CC', name: 'Ice', description: 'Steady, organized play built for smooth FWA farm wars.' },
+  { tag: '#220RPYV8R', name: 'Zen', description: 'Relaxed farming, solid strategy, and steady clan progress.' },
 ]
 
 export const PORTAL_CARDS = [
@@ -59,28 +59,28 @@ export const PORTAL_CARDS = [
 
 export const ABOUT = {
   opening:
-    'We are The Nations, a chill Clash of Clans family for players who want easy war loot, organized CWL, and a fun crew with zero drama.',
+    'The Nations is a Clash of Clans family for players who want organized wars, steady loot, and an active community without the drama.',
   events:
-    'There is always something going on here. We run back-to-back 50v50 FWA farm wars between CWL weeks, spin matched satellite clans for Clan War Leagues every month, crush Clan Games together, and hit Capital Raids every weekend.',
-  fwa: 'We are part of the Farm War Alliance (FWA), a huge network of clans that match up in arranged 50v50 wars so you can rack up war loot, stars, and clan XP while keeping your heroes upgrading nonstop.',
+    'We run back-to-back 50v50 FWA farm wars between CWL weeks, spin matched satellite clans for Clan War Leagues every month, max out Clan Games together, and run Capital Raids every weekend.',
+  fwa: 'The Nations is part of the Farm War Alliance (FWA), a network of clans that match up in arranged 50v50 wars for steady loot, war stars, and clan XP while your heroes stay upgrading.',
   tiles: [
-    { title: 'FWA alliance', text: 'Arranged 50v50 farm wars with partner clans so you stack war loot even while your heroes are down.' },
-    { title: 'Monthly CWL', text: 'Synced CWL across dedicated league clans so every Town Hall gets real war days and full medals.' },
-    { title: 'Clan Games', text: 'All six home clans pitch in to max out every reward tier early each month.' },
-    { title: 'Raid weekends', text: 'Capital raids every weekend with clear upgrade priorities and plenty of raid medals.' },
+    { title: 'FWA alliance', text: 'Arranged 50v50 farm wars with partner clans so you get war loot even while your heroes are down.' },
+    { title: 'Monthly CWL', text: 'Dedicated league clans every month so every Town Hall level gets real war days and full medals.' },
+    { title: 'Clan Games', text: 'All six home clans pitch in to unlock every reward tier early each month.' },
+    { title: 'Raid weekends', text: 'Capital raids every weekend with clear upgrade priorities and steady raid medals.' },
   ],
   whatToExpect: [
     {
       title: 'One family across six home clans',
-      text: 'Whether you land in Blast, Blood, Metal, Storm, Ice, or Zen, you share the same BAND hangout, the same CWL pool, and the same rules.',
+      text: 'Whether you join Blast, Blood, Metal, Storm, Ice, or Zen, you share the same BAND group, CWL pool, and family rules.',
     },
     {
       title: 'Clear war calls before every match',
-      text: 'Leaders post win or loss calls, attack windows, and base checks ahead of time so you never have to guess who to hit.',
+      text: 'Leaders post win or loss calls, attack windows, and base checks ahead of time so you always know what to hit.',
     },
     {
-      title: 'Room to upgrade at your own pace',
-      text: 'Since FWA wars do not need your heroes up, you can keep builders and heroes busy all month and show up to CWL ready to crush it.',
+      title: 'Upgrade at your own pace',
+      text: 'Since FWA wars do not require heroes, you can keep builders and heroes busy all month and step into CWL ready to attack.',
     },
   ],
 }
@@ -130,7 +130,7 @@ export const FWA = {
     'Instead of burning dark elixir and pausing hero upgrades for random mismatches, both clans use easy-to-clear FWA layouts and follow a pre-decided win/loss lottery. Everyone earns consistent war loot, easy war stars, and fast clan XP.',
   ],
   tiles: [
-    { title: 'Maxed-out loot', text: 'Every arranged war delivers steady gold, elixir, and dark elixir even while your heroes are upgrading.' },
+    { title: 'Steady loot', text: 'Every arranged war brings consistent gold, elixir, and dark elixir even while your heroes are upgrading.' },
     { title: 'Guaranteed stars', text: 'Clear war mail before every battle day explains exactly which bases to hit for stars and loot.' },
     { title: 'Rapid clan XP', text: 'Back-to-back 50v50 wars level up clans quickly and keep donation perks active for everyone.' },
   ],

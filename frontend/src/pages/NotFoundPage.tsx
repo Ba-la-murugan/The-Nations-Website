@@ -7,11 +7,11 @@ export function NotFoundPage() {
       <div className="card card--glow" style={{ textAlign: 'center' }}>
         <AlertTriangle size={40} aria-hidden="true" style={{ margin: '0 auto var(--space-4)', color: 'var(--color-red-text)' }} />
         <p className="stat__value" style={{ color: 'var(--color-red-text)' }}>404</p>
-        <h1 style={{ marginTop: 'var(--space-2)' }}>Out of Clan Territory</h1>
+        <h1 style={{ marginTop: 'var(--space-2)' }}>Page not found</h1>
         <p className="lede" style={{ margin: 'var(--space-4) auto' }}>
-          The coordinates you entered do not exist on The Nations battle map.
+          That page does not exist or may have moved.
         </p>
-        <Link to="/" className="button button--primary">Return to headquarters</Link>
+        <Link to="/" className="button button--primary">Back to home</Link>
       </div>
     </div>
   )
