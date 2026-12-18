@@ -1,4 +1,3 @@
-# PC-only staging (PLAN R37-R40, SPECS S26). Nothing here runs on the VPS.
 name: nations-site
 
 services:
@@ -24,8 +23,6 @@ services:
       dockerfile: backend/Dockerfile
       target: dev
     env_file:
-      # Optional: local keys and links live in backend/.env (git-ignored).
-      # `environment` below still wins for the database address.
       - path: ./backend/.env
         required: false
     environment:
