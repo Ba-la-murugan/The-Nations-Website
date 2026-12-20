@@ -36,8 +36,8 @@ export function RequireSession({ children }: { children: ReactNode }) {
 // S8's members' notice: a visitor or a Guest sees this instead of the page.
 export function MembersNotice() {
   return (
-    <div className="page" style={{ maxWidth: '42rem' }}>
-      <div className="card card--glow">
+    <div className="page">
+      <div className="card card--glow" style={{ maxWidth: '42rem' }}>
         <h1>This page is for members of The Nations.</h1>
         <p className="lede" style={{ marginTop: 'var(--space-3)' }}>
           Join one of our clans, log in, and link your Clash account.

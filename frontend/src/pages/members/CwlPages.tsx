@@ -5,6 +5,7 @@ import { AppLayout } from '../../components/AppLayout'
 import { MembersNotice } from '../../components/gates'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { useApi, usePolling } from '../../lib/useApi'
+import { useSession } from '../../lib/session'
 import { clanLink, formatDateTime, leagueName, timeAgo } from '../../lib/format'
 import type { BaseLink, Board, BoardRow, WhichClan } from '../../lib/types'
 import { ApiFailure } from '../../lib/api'
@@ -74,12 +75,51 @@ function useMembersState(error: ApiFailure | null) {
   return null
 }
 
+function useMemberAccess() {
+  const { viewer, loading, error } = useSession()
+  const loggedIn = Boolean(viewer?.loggedIn)
+  const allowed = Boolean(viewer?.loggedIn && viewer.level !== 'guest')
+  return { loggedIn, allowed, loading, error }
+}
+
+function MemberGate({
+  loading,
+  loggedIn,
+  allowed,
+  error,
+}: {
+  loading: boolean
+  loggedIn: boolean
+  allowed: boolean
+  error: ApiFailure | null
+}) {
+  if (loading) {
+    return (
+      <div className="page">
+        <LoadingBlock label="Checking your session" rows={2} />
+      </div>
+    )
+  }
+  if (!allowed && error) {
+    const content = (
+      <div className="page">
+        <ErrorState error={error} />
+      </div>
+    )
+    return loggedIn ? <AppLayout>{content}</AppLayout> : content
+  }
+  if (!allowed) {
+    return loggedIn ? <AppLayout><MembersNotice /></AppLayout> : <MembersNotice />
+  }
+  return null
+}
+
 function Gate({ state, error, onRetry }: { state: 'members' | 'bot' | 'missing' | null; error: ApiFailure | null; onRetry: () => void }) {
   if (state === 'members') return <MembersNotice />
   if (state === 'bot') {
     return (
-      <div className="page" style={{ maxWidth: '42rem' }}>
-        <div className="card">
+      <div className="page">
+        <div className="card" style={{ maxWidth: '42rem' }}>
           <h1 style={{ fontSize: '1.5rem' }}>The bot&apos;s data is not available right now.</h1>
           <p className="lede" style={{ marginTop: 'var(--space-3)' }}>
             The CWL board reads from the Nations bot. Try again in a few minutes, or ask in BAND.
@@ -102,22 +142,28 @@ function Gate({ state, error, onRetry }: { state: 'members' | 'bot' | 'missing' 
 }
 
 export function CwlBoardPage() {
-  const { data, error, loading, reload } = useApi<Board>('/api/members/board')
+  const access = useMemberAccess()
+  const { data, error, loading, reload } = useApi<Board>(access.allowed ? '/api/members/board' : null)
   usePolling(reload, 60_000, Boolean(data))
   const state = useMembersState(error)
+
+  const memberGate = MemberGate(access)
+  if (memberGate) return memberGate
 
   const checkedAt = data?.checkedAt ?? null
   const age = ageInMs(checkedAt)
   const stale = age !== null && age > STALE_AFTER_MS
   const dead = age !== null && age > DEAD_AFTER_MS
 
-  if (state) return <Gate state={state} error={error} onRetry={reload} />
+  if (state) {
+    const gate = <Gate state={state} error={error} onRetry={reload} />
+    return state === 'members' && !access.loggedIn ? gate : <AppLayout>{gate}</AppLayout>
+  }
 
   return (
     <AppLayout>
       <div className="page">
         <PageHeader
-          eyebrow="Members"
           title="CWL board"
           lede="Which home clans are open right now, straight from the Nations bot."
         >
@@ -206,14 +252,18 @@ export function CwlBoardPage() {
 }
 
 export function WhichClanPage() {
+  const access = useMemberAccess()
   const [townHall, setTownHall] = useState(DEFAULT_TOWN_HALL)
   const [accountTag, setAccountTag] = useState('')
   const { data, error, loading, reload } = useApi<WhichClanPayload>(
-    `/api/members/which-clan?th=${townHall}`,
+    access.allowed ? `/api/members/which-clan?th=${townHall}` : null,
     [townHall],
   )
-  const accountsQuery = useApi<AccountsPayload>('/api/me/accounts')
+  const accountsQuery = useApi<AccountsPayload>(access.allowed ? '/api/me/accounts' : null)
   const state = useMembersState(error)
+
+  const memberGate = MemberGate(access)
+  if (memberGate) return memberGate
 
   const accounts = accountsQuery.data?.accounts ?? []
   const highestTownHall = highestRuleTownHall(data)
@@ -224,7 +274,10 @@ export function WhichClanPage() {
     [topLevel],
   )
 
-  if (state) return <Gate state={state} error={error} onRetry={reload} />
+  if (state) {
+    const gate = <Gate state={state} error={error} onRetry={reload} />
+    return state === 'members' && !access.loggedIn ? gate : <AppLayout>{gate}</AppLayout>
+  }
 
   function chooseAccount(value: string) {
     setAccountTag(value)
@@ -237,7 +290,6 @@ export function WhichClanPage() {
     <AppLayout>
       <div className="page">
         <PageHeader
-          eyebrow="Members"
           title="Which clan do I join?"
           lede="Pick your Town Hall or one of your linked accounts. The page shows the leagues that run a clan for it, and the clans open now."
         />
@@ -335,17 +387,22 @@ export function WhichClanPage() {
 }
 
 export function BasesPage() {
-  const { data, error, loading, reload } = useApi<{ links: BaseLink[] }>('/api/members/bases')
+  const access = useMemberAccess()
+  const { data, error, loading, reload } = useApi<{ links: BaseLink[] }>(access.allowed ? '/api/members/bases' : null)
   const state = useMembersState(error)
   const links = useMemo(() => data?.links ?? [], [data])
 
-  if (state) return <Gate state={state} error={error} onRetry={reload} />
+  const memberGate = MemberGate(access)
+  if (memberGate) return memberGate
+  if (state) {
+    const gate = <Gate state={state} error={error} onRetry={reload} />
+    return state === 'members' && !access.loggedIn ? gate : <AppLayout>{gate}</AppLayout>
+  }
 
   return (
     <AppLayout>
       <div className="page">
         <PageHeader
-          eyebrow="Members"
           title="FWA base links"
           lede="Base layouts for each Town Hall, highest first. Only links that open in Clash of Clans are shown."
         />

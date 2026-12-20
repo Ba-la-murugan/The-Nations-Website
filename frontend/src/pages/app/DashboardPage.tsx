@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Bell, ClipboardList, Hammer, LifeBuoy, Megaphone, UserRound } from 'lucide-react'
 import { EmptyState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { AppLayout } from '../../components/AppLayout'
+import { RequireSession } from '../../components/gates'
 import { InstallPrompt } from '../../components/InstallPrompt'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
@@ -16,6 +17,14 @@ const NOTIFICATIONS = { to: '/app/notifications', label: 'Notifications', text: 
 const CWL_BOARD = { to: '/cwl', label: 'CWL board', text: 'Which clans are open', icon: ClipboardList }
 
 export function DashboardPage() {
+  return (
+    <RequireSession>
+      <DashboardContent />
+    </RequireSession>
+  )
+}
+
+function DashboardContent() {
   const { viewer } = useSession()
   const pulse = useApi<PulsePage>('/api/public/pulse?page=1')
 
@@ -29,7 +38,6 @@ export function DashboardPage() {
     <AppLayout>
       <div className="page">
         <PageHeader
-          eyebrow="Dashboard"
           title={`Welcome back, ${name}`}
           lede="Your account, the family news, and the pages your level opens."
         >
