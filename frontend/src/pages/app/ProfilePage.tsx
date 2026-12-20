@@ -121,7 +121,7 @@ export function ProfilePage() {
 
   return (
     <AppLayout>
-      <div className="page" style={{ maxWidth: '52rem' }}>
+      <div className="page">
         <PageHeader
           eyebrow="Your account"
           title="Profile"

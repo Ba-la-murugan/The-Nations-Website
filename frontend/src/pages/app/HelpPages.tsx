@@ -152,7 +152,7 @@ export function HelpListPage() {
   return (
     <RequireSession>
       <AppLayout>
-        <div className="page" style={{ maxWidth: '52rem' }}>
+        <div className="page">
           <PageHeader eyebrow="Help Desk" title="Your posts" lede="Ask the leaders a question. Only you and the admins can read a thread.">
             <div className="row">
               <button type="button" className="button button--primary" onClick={() => setWriting((value) => !value)}>
@@ -289,7 +289,7 @@ export function HelpThreadPage() {
   if (post.error) {
     return (
       <AppLayout>
-        <div className="page" style={{ maxWidth: '52rem' }}>
+        <div className="page">
           <Link to="/app/help" className="button button--ghost button--small"><ArrowLeft size={15} aria-hidden="true" />Your posts</Link>
           <div style={{ marginTop: 'var(--space-4)' }}>
             <ErrorState error={post.error} onRetry={post.reload} />
@@ -311,7 +311,7 @@ export function HelpThreadPage() {
 
   return (
     <AppLayout>
-      <div className="page" style={{ maxWidth: '52rem' }}>
+      <div className="page">
         <Link to="/app/help" className="button button--ghost button--small"><ArrowLeft size={15} aria-hidden="true" />Your posts</Link>
 
         <div className="row row--between" style={{ margin: 'var(--space-4) 0 var(--space-6)' }}>

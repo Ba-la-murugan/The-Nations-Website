@@ -153,8 +153,8 @@ export function RepsWarsPage() {
                                 <td>
                                   <Pill tone={RESULT_TONE[war.result]}>{RESULT_LABEL[war.result]}</Pill>
                                 </td>
-                                <td>{war.stars}–{war.opponentStars}</td>
-                                <td>{war.destruction.toFixed(1)}%–{war.opponentDestruction.toFixed(1)}%</td>
+                                <td>{war.stars}-{war.opponentStars}</td>
+                                <td>{war.destruction.toFixed(1)}%-{war.opponentDestruction.toFixed(1)}%</td>
                               </tr>
                             )
                           })}

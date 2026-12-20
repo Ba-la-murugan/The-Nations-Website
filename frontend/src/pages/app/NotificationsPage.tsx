@@ -176,7 +176,7 @@ export function NotificationsPage() {
 
   return (
     <AppLayout>
-      <div className="page" style={{ maxWidth: '48rem' }}>
+      <div className="page">
         <PageHeader eyebrow="Notifications" title="Your notifications" lede="Newest first, kept for 30 days." />
 
         {message ? <p className="hint" role="status" style={{ marginBottom: 'var(--space-4)' }}>{message}</p> : null}

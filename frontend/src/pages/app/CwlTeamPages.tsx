@@ -120,7 +120,7 @@ export function CwlBotPage() {
   return (
     <RequireLevel level="cwl-team" notice="members">
       <AppLayout>
-        <div className="page" style={{ maxWidth: '54rem' }}>
+        <div className="page">
           <PageHeader eyebrow="CWL team" title="Bot page" lede="The reply texts, base links and text commands the Nations bot uses.">
             <div className="row">
               {data ? <Pill tone={data.writable ? 'green' : 'muted'}>{data.writable ? 'Writing is on' : 'Writing is off'}</Pill> : null}
@@ -278,7 +278,7 @@ export function CwlRulePage() {
   return (
     <RequireLevel level="cwl-team" notice="members">
       <AppLayout>
-        <div className="page" style={{ maxWidth: '48rem' }}>
+        <div className="page">
           <PageHeader eyebrow="CWL team" title="Which clan rule" lede="Which Town Hall levels each league accepts. A level may belong to more than one league." />
 
           {message ? <p className="hint" role="status">{message}</p> : null}

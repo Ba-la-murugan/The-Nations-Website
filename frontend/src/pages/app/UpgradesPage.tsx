@@ -10,7 +10,7 @@ export function UpgradesPage() {
   return (
     <RequireSession>
       <AppLayout>
-        <div className="page" style={{ maxWidth: '46rem' }}>
+        <div className="page">
           <PageHeader eyebrow="Your account" title="Upgrade tracker" lede="Paste a village export to see what each item can reach, and plan your builders.">
             <div className="row"><Pill tone="muted">Waiting for the owner</Pill></div>
           </PageHeader>
@@ -23,7 +23,7 @@ export function UpgradesPage() {
             <p className="card-text">
               The tracker needs two decisions from the owner before code can be written: one real
               village export to confirm the game&apos;s format, and an approved source for item
-              levels, costs and times. Both are recorded in <span className="tag">dev docs/user leftover.md</span>.
+              levels, costs and times. Both are waiting on the owner&apos;s decision.
             </p>
             <p className="card-text" style={{ marginTop: 'var(--space-3)' }}>
               Until then, your linked accounts and their Town Hall levels are on your profile, and

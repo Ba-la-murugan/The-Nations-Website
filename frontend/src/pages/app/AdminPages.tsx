@@ -210,7 +210,7 @@ export function AdminHelpPage() {
   return (
     <RequireLevel level="admin">
       <AppLayout>
-        <div className="page" style={{ maxWidth: '52rem' }}>
+        <div className="page">
           <PageHeader eyebrow="Admin" title="Help Desk posts" lede="Every post, with its writer and state." />
           <div className="row" style={{ marginBottom: 'var(--space-4)' }}>
             {(['all', 'open', 'closed'] as const).map((value) => (
@@ -289,7 +289,7 @@ export function AdminHealthPage() {
   return (
     <RequireLevel level="admin">
       <AppLayout>
-        <div className="page" style={{ maxWidth: '48rem' }}>
+        <div className="page">
           <PageHeader eyebrow="Admin" title="Health" lede="Each outside service's last success and last error.">
             <button type="button" className="button button--small" onClick={reload}>Refresh</button>
           </PageHeader>

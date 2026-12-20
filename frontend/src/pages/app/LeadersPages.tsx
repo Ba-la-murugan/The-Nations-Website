@@ -55,7 +55,7 @@ export function LeadersAnnouncementsPage() {
   return (
     <RequireLevel level="co-leader" notice="members">
       <AppLayout>
-        <div className="page" style={{ maxWidth: '52rem' }}>
+        <div className="page">
           <PageHeader eyebrow="Leaders" title="Announcements" lede="Post news to Pulse. An https link in the text opens in a new tab.">
             <div className="row"><Pill tone="accent">Co-Leader and above</Pill></div>
           </PageHeader>
