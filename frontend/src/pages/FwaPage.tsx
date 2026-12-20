@@ -8,7 +8,7 @@ const ICONS = [TrendingUp, Sparkles, Gem]
 export function FwaPage() {
   return (
     <div className="page">
-      <PageHeader eyebrow="Farm War Alliance" title="FWA at The Nations" lede={FWA.paragraphs[0]} />
+      <PageHeader title="FWA at The Nations" lede={FWA.paragraphs[0]} />
 
       <Section>
         <div className="card">

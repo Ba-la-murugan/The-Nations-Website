@@ -4,8 +4,8 @@ import { TERMS_SECTIONS } from '../content/site'
 
 export function TermsPage() {
   return (
-    <div className="page" style={{ maxWidth: '48rem' }}>
-      <PageHeader eyebrow="Legal" title="Terms of use" lede="The rules for using this site, in plain words.">
+    <div className="page">
+      <PageHeader title="Terms of use" lede="The rules for using this site, in plain words.">
         <Pill tone="accent">
           <FileCheck2 size={13} aria-hidden="true" />
           Draft: to be checked before the site goes public

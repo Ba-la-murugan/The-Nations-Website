@@ -4,8 +4,8 @@ import { PRIVACY_SECTIONS } from '../content/site'
 
 export function PrivacyPage() {
   return (
-    <div className="page" style={{ maxWidth: '48rem' }}>
-      <PageHeader eyebrow="Privacy" title="Privacy" lede="What the site keeps, why, and how to remove it.">
+    <div className="page">
+      <PageHeader title="Privacy" lede="What the site keeps, why, and how to remove it.">
         <Pill tone="accent">
           <ShieldCheck size={13} aria-hidden="true" />
           Draft: to be checked before the site goes public

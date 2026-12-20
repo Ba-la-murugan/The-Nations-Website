@@ -45,7 +45,7 @@ export function ClansPage() {
     <div className="page">
       <PageHeader
         title="Our home clans"
-        lede="Six home clans, one family. Descriptions, leaders, member counts, and war status come straight from Clash of Clans. Click any clan tag to open it in the game."
+        lede="All six home clans in The Nations. Check open spots, copy a tag, or open any clan straight in the game."
       />
 
       <p className="hint" role="status" style={{ marginBottom: 'var(--space-6)' }}>
@@ -63,7 +63,7 @@ export function ClansPage() {
       ) : loading && !data ? (
         <LoadingBlock label="Loading clans" rows={6} />
       ) : (
-        <div className="grid grid--2">
+        <div className="grid grid--2" style={{ gap: 'var(--space-5)' }}>
           {HOME_CLANS.map((seed) => {
             const live = liveByTag.get(seed.tag.toUpperCase())
             const name = cleanText(live?.name ?? seed.name, 40)
@@ -107,7 +107,7 @@ export function ClansPage() {
                   <div className="clan-meta__item">
                     <dt className="clan-meta__label">Members</dt>
                     <dd className="clan-meta__value">
-                      {members === undefined ? '—' : `${members}/50`}
+                      {members === undefined ? '…' : `${members}/50`}
                     </dd>
                   </div>
                   <div className="clan-meta__item">

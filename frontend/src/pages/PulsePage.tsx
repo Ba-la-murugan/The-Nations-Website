@@ -51,7 +51,6 @@ export function PulsePage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Updates"
         title="The Pulse"
         lede="Announcements from the leaders, newest first."
       />
@@ -82,7 +81,7 @@ export function PulsePage() {
         </div>
       ) : null}
 
-      {data ? (
+      {data && (page > 1 || data.hasMore) ? (
         <div className="row row--between" style={{ marginTop: 'var(--space-6)' }}>
           <button
             type="button"
@@ -116,8 +115,8 @@ export function PulsePage() {
               <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
               Open BAND
             </a>
-            <Link className="button" to="/docs">
-              Read the docs
+            <Link className="button" to="/rules">
+              Read the rules
             </Link>
           </div>
         </div>

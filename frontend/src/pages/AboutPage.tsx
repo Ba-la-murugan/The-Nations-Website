@@ -13,7 +13,7 @@ function ShieldCheckIcon({ size = 18 }: { size?: number }) {
 export function AboutPage() {
   return (
     <div className="page">
-      <PageHeader eyebrow="Who we are" title="About The Nations" lede={ABOUT.opening} />
+      <PageHeader title="About The Nations" lede={ABOUT.opening} />
 
       <Section title="One banner, six clans">
         <div className="stack">
@@ -71,7 +71,7 @@ export function AboutPage() {
               <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
               Open BAND
             </a>
-            <Link className="button" to="/docs/how-to-join">
+            <Link className="button" to="/rules/how-to-join">
               Read how to join
             </Link>
           </div>

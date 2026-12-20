@@ -27,9 +27,8 @@ export function LoginPage() {
   const reason = search.get('reason')
 
   return (
-    <div className="page" style={{ maxWidth: '34rem' }}>
+    <div className="page">
       <PageHeader
-        eyebrow="Member access"
         title={link ? 'Log in to link a login' : 'Log in'}
         lede={
           link
@@ -38,6 +37,7 @@ export function LoginPage() {
         }
       />
 
+      <div style={{ maxWidth: '34rem' }}>
       {failed ? (
         <div className="state state--error" role="alert" style={{ marginBottom: 'var(--space-6)' }}>
           <AlertTriangle size={24} aria-hidden="true" style={{ color: 'var(--color-red-text)' }} />
@@ -81,6 +81,7 @@ export function LoginPage() {
         <p className="hint" style={{ marginTop: 'var(--space-3)' }}>
           See the <a href="/privacy">privacy page</a> for the complete list of what the site stores.
         </p>
+      </div>
       </div>
     </div>
   )

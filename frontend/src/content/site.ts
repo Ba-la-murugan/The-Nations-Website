@@ -50,18 +50,18 @@ export const PORTAL_CARDS = [
     text: 'How our farm wars work, and why arranged wars mean more loot and more clan XP for everyone.',
   },
   {
-    to: '/docs',
+    to: '/rules',
     tag: 'Guides',
-    title: 'Docs',
+    title: 'Rules',
     text: 'CWL rules, how a CWL month works, how to join, and the answers to the questions we hear most.',
   },
 ]
 
 export const ABOUT = {
   opening:
-    'The Nations is a Clash of Clans family for players who want organized wars, steady loot, and an active community without the drama.',
+    'The Nations is a laid-back Clash of Clans family built for players who like organized wars, steady progress, and friendly clanmates.',
   events:
-    'We run back-to-back 50v50 FWA farm wars between CWL weeks, spin matched satellite clans for Clan War Leagues every month, max out Clan Games together, and run Capital Raids every weekend.',
+    'Between CWL weeks we run non-stop 50v50 FWA farm wars, spin up league clans for Clan War Leagues each month, max out Clan Games together, and hit Capital Raids every weekend.',
   fwa: 'The Nations is part of the Farm War Alliance (FWA), a network of clans that match up in arranged 50v50 wars for steady loot, war stars, and clan XP while your heroes stay upgrading.',
   tiles: [
     { title: 'FWA alliance', text: 'Arranged 50v50 farm wars with partner clans so you get war loot even while your heroes are down.' },
@@ -80,7 +80,7 @@ export const ABOUT = {
     },
     {
       title: 'Upgrade at your own pace',
-      text: 'Since FWA wars do not require heroes, you can keep builders and heroes busy all month and step into CWL ready to attack.',
+      text: 'FWA wars do not need your heroes awake, so you can upgrade freely all month and have them ready when CWL starts.',
     },
   ],
 }
@@ -132,7 +132,7 @@ export const FWA = {
   tiles: [
     { title: 'Steady loot', text: 'Every arranged war brings consistent gold, elixir, and dark elixir even while your heroes are upgrading.' },
     { title: 'Guaranteed stars', text: 'Clear war mail before every battle day explains exactly which bases to hit for stars and loot.' },
-    { title: 'Rapid clan XP', text: 'Back-to-back 50v50 wars level up clans quickly and keep donation perks active for everyone.' },
+    { title: 'Fast clan XP', text: 'Regular 50v50 wars level up our clans fast and keep donation perks active for everyone.' },
   ],
   steps: [
     {
@@ -180,7 +180,7 @@ export type DocPage = {
 export const DOCS: DocPage[] = [
   {
     slug: '',
-    title: 'Docs home',
+    title: 'Rules home',
     group: 'Start here',
     summary: 'Everything you need to play with The Nations.',
     sections: [
@@ -194,7 +194,7 @@ export const DOCS: DocPage[] = [
       },
       {
         id: 'what-is-here',
-        title: 'What is in these docs',
+        title: 'What is in these rules',
         bullets: [
           'The CWL rules and a walkthrough of a CWL month.',
           'How to join The Nations, and what we ask of a new member.',
@@ -447,7 +447,7 @@ export const PRIVACY_SECTIONS: DocSection[] = [
   },
   {
     id: 'keeping',
-    title: 'How long we keep it',
+    title: 'How long data stays',
     bullets: [
       'Sessions end after 30 days idle or 90 days in total.',
       'Notifications are removed after 30 days; the change record after 12 months.',

@@ -10,16 +10,16 @@ import type { Overview, PublicClans } from '../lib/types'
 
 const HIGHLIGHTS = [
   {
-    title: '50v50 FWA farm wars',
-    text: 'Back-to-back farm wars for steady loot and fast clan XP while your heroes keep upgrading.',
+    title: 'Steady farm wars',
+    text: '50v50 FWA wars run all month long, so you can keep upgrading your heroes and still pull in war loot and XP.',
   },
   {
-    title: 'Monthly CWL',
-    text: 'Matched satellite clans every month so every Town Hall gets fair matchups and full medals.',
+    title: 'Monthly CWL spots',
+    text: 'We set up league clans each month so players at every Town Hall level get real war days and solid medals.',
   },
   {
-    title: 'One BAND community',
-    text: 'War calls, CWL sign-ups, Clan Games, and weekend Capital Raids all in one place.',
+    title: 'One BAND for everything',
+    text: 'War calls, CWL sign-ups, and weekend raid plans all stay in one shared group.',
   },
 ] as const
 
@@ -32,7 +32,7 @@ export function HomePage() {
   const clanCount = overview.data?.clans ?? HOME_CLANS.length
   const memberCount = overview.data?.members
   const live = overview.data?.live === true
-  const memberText = overview.loading || memberCount === undefined ? '—' : memberCount.toLocaleString('en-US')
+  const memberText = overview.loading || memberCount === undefined ? '…' : memberCount.toLocaleString('en-US')
 
   return (
     <div className="landing theme-dark">
@@ -40,8 +40,8 @@ export function HomePage() {
         <section className="landing-hero">
           <h1 className="landing-hero__title">The Nations</h1>
           <p className="landing-hero__text">
-            A Clash of Clans family of {clanCount} home clans running 50v50 farm wars, monthly CWL,
-            and one BAND community.
+            {clanCount} home clans under one roof. We run 50v50 farm wars, monthly CWL, and
+            coordinate everything in BAND.
           </p>
           <div className="landing-hero__actions">
             <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
@@ -128,7 +128,7 @@ export function HomePage() {
 
           <section className="landing-section" aria-labelledby="how-we-play-heading">
             <div className="landing-section__head">
-              <h2 id="how-we-play-heading">What you&apos;ll find here</h2>
+              <h2 id="how-we-play-heading">Wars, loot, and your people</h2>
             </div>
             <div className="landing-panel landing-pillars">
               {HIGHLIGHTS.map((item) => (
@@ -143,15 +143,15 @@ export function HomePage() {
           <section className="landing-cta" aria-labelledby="join-heading">
             <h2 id="join-heading">Ready to join the family?</h2>
             <p className="landing-cta__text">
-              Join our BAND to find a spot, or read the docs to see how our farm wars and CWL work.
+              Join our BAND to find a spot, or read the rules to see how our farm wars and CWL work.
             </p>
             <div className="landing-hero__actions">
               <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
                 <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
                 Join The Nations
               </a>
-              <Link className="button landing-btn-secondary" to="/docs">
-                Read the docs
+              <Link className="button landing-btn-secondary" to="/rules">
+                Read the rules
                 <ArrowRight size={16} aria-hidden="true" />
               </Link>
             </div>
