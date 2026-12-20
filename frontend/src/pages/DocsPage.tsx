@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, BookOpen, Menu, X } from 'lucide-react'
 import { EmptyState } from '../components/ui'
-import { MembersNotice } from '../components/gates'
 import { DOCS } from '../content/site'
 import { useSession } from '../lib/session'
 
@@ -13,7 +12,7 @@ const GROUPS: Array<{ name: string; pages: typeof DOCS }> = [
 ]
 
 function docsPath(slug: string): string {
-  return slug ? `/docs/${slug}` : '/docs'
+  return slug ? `/rules/${slug}` : '/rules'
 }
 
 function DocsMenu({ currentSlug, onNavigate }: { currentSlug: string; onNavigate?: () => void }) {
@@ -30,12 +29,12 @@ function DocsMenu({ currentSlug, onNavigate }: { currentSlug: string; onNavigate
   })).filter((group) => group.pages.length > 0)
 
   return (
-    <nav aria-label="Docs pages">
+    <nav aria-label="Rules pages">
       <input
         type="search"
         className="docs__search"
-        placeholder="Search the docs"
-        aria-label="Search the docs"
+        placeholder="Search the rules"
+        aria-label="Search the rules"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
@@ -53,7 +52,7 @@ function DocsMenu({ currentSlug, onNavigate }: { currentSlug: string; onNavigate
                   onClick={onNavigate}
                 >
                   {page.title}
-                  {page.membersOnly ? <span className="pill" style={{ marginLeft: 'var(--space-2)' }}>Members</span> : null}
+                  {page.membersOnly ? <span className="status-text" style={{ marginLeft: 'var(--space-2)' }}>Members</span> : null}
                 </Link>
               </li>
             ))}
@@ -68,10 +67,10 @@ export function DocsHomePage() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <div className="docs docs--home">
+    <div className="docs">
       <div className={`docs__menu${menuOpen ? ' is-open' : ''}`} id="docs-menu">
         <div className="row row--between" style={{ marginBottom: 'var(--space-4)' }}>
-          <span className="docs__group" style={{ margin: 0 }}>Docs</span>
+          <span className="docs__group" style={{ margin: 0 }}>Rules</span>
           <button type="button" className="icon-button docs__menu-close" onClick={() => setMenuOpen(false)} aria-label="Close the menu">
             <X size={18} aria-hidden="true" />
           </button>
@@ -89,8 +88,7 @@ export function DocsHomePage() {
         </div>
 
         <div id="docs-top" className="stack" style={{ gap: 'var(--space-2)' }}>
-          <span className="eyebrow">Guides</span>
-          <h1>Docs</h1>
+          <h1>Rules</h1>
           <p className="lede">How The Nations runs, in plain words. Start with how to join, then read the CWL rules.</p>
         </div>
 
@@ -106,6 +104,8 @@ export function DocsHomePage() {
           ))}
         </div>
       </div>
+
+      <div className="docs__on-page" aria-hidden="true" />
     </div>
   )
 }
@@ -145,15 +145,63 @@ export function DocPage() {
   if (!page) {
     return (
       <div className="page">
-        <EmptyState title="That docs page does not exist.">
-          <Link to="/docs">Back to the docs home</Link>
+        <EmptyState title="That rules page does not exist.">
+          <Link to="/rules">Back to the rules home</Link>
         </EmptyState>
       </div>
     )
   }
 
   if (page.membersOnly && (!viewer?.loggedIn || viewer.level === 'guest')) {
-    return <MembersNotice />
+    return (
+      <div className="docs">
+        <div className={`docs__menu${menuOpen ? ' is-open' : ''}`} id="docs-menu">
+          <div className="row row--between" style={{ marginBottom: 'var(--space-4)' }}>
+            <span className="docs__group" style={{ margin: 0 }}>Rules</span>
+            <button type="button" className="icon-button docs__menu-close" onClick={() => setMenuOpen(false)} aria-label="Close the menu">
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <DocsMenu currentSlug={slug} onNavigate={() => setMenuOpen(false)} />
+        </div>
+
+        <div className="docs__reading">
+          <div className="docs__subbar">
+            <button type="button" className="button button--ghost button--small" onClick={() => setMenuOpen(true)} aria-controls="docs-menu" aria-expanded={menuOpen}>
+              <Menu size={15} aria-hidden="true" />
+              Menu
+            </button>
+            <a href="#docs-top" className="button button--ghost button--small">Return to top</a>
+          </div>
+
+          <div id="docs-top" className="stack" style={{ gap: 'var(--space-2)' }}>
+            <h1>{page.title}</h1>
+            <p className="lede">{page.summary}</p>
+          </div>
+
+          <div style={{ marginTop: 'var(--space-8)' }}>
+            <h2>This page is for members of The Nations.</h2>
+            <p>Join one of our clans, log in, and link your Clash account.</p>
+            <div className="row" style={{ marginTop: 'var(--space-4)' }}>
+              <Link className="button" to="/clans">Our clans</Link>
+              <Link className="button" to="/login">Log in</Link>
+              <Link className="button" to="/app/profile">Link an account</Link>
+            </div>
+          </div>
+        </div>
+
+        <aside className="docs__on-page" aria-label="On this page">
+          <div className="docs__on-page-title">On this page</div>
+          <ul>
+            {page.sections.map((section) => (
+              <li key={section.id}>
+                <a href={`#${section.id}`}>{section.title}</a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+    )
   }
 
   const index = DOCS.findIndex((item) => item.slug === slug)
@@ -164,7 +212,7 @@ export function DocPage() {
     <div className="docs">
       <div className={`docs__menu${menuOpen ? ' is-open' : ''}`} id="docs-menu">
         <div className="row row--between" style={{ marginBottom: 'var(--space-4)' }}>
-          <span className="docs__group" style={{ margin: 0 }}>Docs</span>
+          <span className="docs__group" style={{ margin: 0 }}>Rules</span>
           <button type="button" className="icon-button docs__menu-close" onClick={() => setMenuOpen(false)} aria-label="Close the menu">
             <X size={18} aria-hidden="true" />
           </button>
@@ -182,7 +230,6 @@ export function DocPage() {
         </div>
 
         <div id="docs-top" className="stack" style={{ gap: 'var(--space-2)' }}>
-          <span className="eyebrow">{page.group}</span>
           <h1>{page.title}</h1>
           <p className="lede">{page.summary}</p>
         </div>

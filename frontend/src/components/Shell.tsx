@@ -10,7 +10,7 @@ const NAV = [
   { to: '/clans', label: 'Clans' },
   { to: '/pulse', label: 'Pulse' },
   { to: '/cwl', label: 'CWL' },
-  { to: '/docs', label: 'Docs' },
+  { to: '/rules', label: 'Rules' },
 ]
 
 export const BAND_URL = 'https://band.us/n/a7a8b3E6ico8g'
@@ -167,8 +167,8 @@ export function Footer() {
             The Nations
           </Link>
           <p className="footer__text">
-            A Clash of Clans family running 50v50 farm wars, monthly CWL, and weekend raids
-            together.
+            Six Clash of Clans home clans playing together across FWA wars, monthly CWL, and weekend
+            raids.
           </p>
         </div>
 
@@ -179,19 +179,19 @@ export function Footer() {
               <Link to="/about">About us</Link>
             </li>
             <li>
-              <Link to="/clans">Clan directory</Link>
+              <Link to="/clans">Clans</Link>
             </li>
             <li>
               <Link to="/pulse">Pulse</Link>
             </li>
             <li>
-              <Link to="/code">Code of the Nations</Link>
+              <Link to="/code">Family rules</Link>
             </li>
             <li>
               <Link to="/fwa">FWA</Link>
             </li>
             <li>
-              <Link to="/docs">Docs</Link>
+              <Link to="/rules">Rules</Link>
             </li>
           </ul>
         </div>
@@ -222,19 +222,16 @@ export function Footer() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation()
-  const landing = pathname === '/'
-
   return (
     <div className="shell">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <Header />
-      <main id="main" className="page-enter" tabIndex={-1}>
+      <main id="main" tabIndex={-1}>
         {children}
       </main>
-      {landing ? <Footer /> : null}
+      <Footer />
       <SupercellNotice />
     </div>
   )
@@ -249,7 +246,7 @@ export function LandingShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <Header />
-      <main id="main" className="page-enter" tabIndex={-1}>
+      <main id="main" tabIndex={-1}>
         {children}
       </main>
       <Footer />

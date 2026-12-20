@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Routes, Route, useLocation } from 'react-router-dom'
+import { Navigate, Routes, Route, useLocation, useParams } from 'react-router-dom'
 import { Shell } from './components/Shell'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
@@ -29,6 +29,11 @@ import {
   AdminHealthPage,
 } from './pages/app/AdminPages'
 
+function NavigateToRules() {
+  const { slug = '' } = useParams()
+  return <Navigate to={`/rules/${slug}`} replace />
+}
+
 function ScrollToTop() {
   const { pathname } = useLocation()
 
@@ -50,8 +55,10 @@ export function App() {
         <Route path="/pulse" element={<PulsePage />} />
         <Route path="/code" element={<CodePage />} />
         <Route path="/fwa" element={<FwaPage />} />
-        <Route path="/docs" element={<DocsHomePage />} />
-        <Route path="/docs/:slug" element={<DocPage />} />
+        <Route path="/rules" element={<DocsHomePage />} />
+        <Route path="/rules/:slug" element={<DocPage />} />
+        <Route path="/docs" element={<Navigate to="/rules" replace />} />
+        <Route path="/docs/:slug" element={<NavigateToRules />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/login" element={<LoginPage />} />
