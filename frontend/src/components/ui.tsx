@@ -67,7 +67,7 @@ export function Pill({
   tone?: 'muted' | 'accent' | 'red' | 'green'
   children: ReactNode
 }) {
-  return <span className={`pill ${tone === 'muted' ? '' : `pill--${tone}`}`}>{children}</span>
+  return <span className={`status-text${tone === 'muted' ? '' : ` status-text--${tone}`}`}>{children}</span>
 }
 
 export function LoadingBlock({ label = 'Loading', rows = 3 }: { label?: string; rows?: number }) {

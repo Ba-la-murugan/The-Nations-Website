@@ -154,7 +154,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       >
                         <item.icon size={16} aria-hidden="true" />
                         {item.label}
-                        {item.members ? <span className="pill">Members</span> : null}
+                        {item.members ? <span className="status-text">Members</span> : null}
                       </NavLink>
                     )}
                   </li>

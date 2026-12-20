@@ -42,6 +42,7 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--top-bar) + var(--space-4));
+  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -228,15 +229,11 @@ hr {
   width: 100%;
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: var(--space-10) var(--space-6) var(--space-16);
+  padding: var(--space-8) var(--space-6) var(--space-16);
 }
 
 .page--wide {
-  max-width: 82rem;
-}
-
-.page-enter {
-  animation: page-in var(--duration-slow) var(--ease-out) both;
+  max-width: var(--page-max);
 }
 
 .stack {
@@ -351,36 +348,30 @@ a.card:focus-visible {
 
 /* ---------- Pills and labels ---------- */
 
-.pill {
+.status-text {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  padding: 0.15rem 0.6rem;
   font-size: var(--text-label);
-  font-weight: 500;
+  font-weight: 600;
   line-height: var(--leading-small);
   color: var(--color-muted);
   white-space: nowrap;
 }
 
-.pill--accent {
+.status-text--accent {
   color: var(--color-accent-strong);
-  border-color: var(--color-accent);
 }
 
-.pill--red {
+.status-text--red {
   color: var(--color-red-text);
-  border-color: var(--color-red);
 }
 
-.pill--green {
+.status-text--green {
   color: var(--color-green-text);
-  border-color: var(--color-green);
 }
 
-.pill--muted {
+.status-text--muted {
   color: var(--color-muted);
 }
 
@@ -537,6 +528,10 @@ a.card:focus-visible {
   display: flex;
   flex-direction: column;
   height: 100%;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
 }
 
 .clan-desc {
@@ -581,10 +576,13 @@ a.card:focus-visible {
 }
 
 .status-dot {
+  display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 9999px;
   flex: none;
+  background: var(--color-green);
+  animation: pulse-dot 2.4s var(--ease-in-out) infinite;
 }
 
 .status-dot--accent {
@@ -808,7 +806,7 @@ a.card:focus-visible {
   align-items: center;
   gap: var(--space-4);
   height: 100%;
-  max-width: 82rem;
+  max-width: var(--page-max);
   margin: 0 auto;
   padding: 0 var(--space-6);
 }
@@ -889,15 +887,11 @@ a.card:focus-visible {
 
 .bell__count {
   position: absolute;
-  top: 0.15rem;
-  right: 0.1rem;
-  min-width: 1.15rem;
-  padding: 0 0.25rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-red);
-  color: var(--color-danger-contrast);
+  top: 0.05rem;
+  right: 0.05rem;
+  color: var(--color-red-text);
   font-size: var(--text-label);
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.2;
   text-align: center;
 }
@@ -1358,13 +1352,9 @@ a.card:focus-visible {
   display: grid;
   grid-template-columns: var(--docs-menu) minmax(0, 1fr) var(--docs-on-page);
   gap: var(--space-8);
-  max-width: 82rem;
+  max-width: var(--page-max);
   margin: 0 auto;
   padding: var(--space-8) var(--space-6) var(--space-16);
-}
-
-.docs--home {
-  grid-template-columns: var(--docs-menu) minmax(0, 1fr);
 }
 
 .docs__menu {
@@ -1380,7 +1370,7 @@ a.card:focus-visible {
 }
 
 .docs__group {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-2);
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--color-text);
@@ -1390,7 +1380,7 @@ a.card:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  margin: 0;
+  margin: 0 0 var(--space-5);
   padding: 0;
   list-style: none;
 }
@@ -1569,14 +1559,20 @@ a.card:focus-visible {
   font-size: var(--text-footer);
 }
 
+.prose {
+  max-width: 48rem;
+}
+
 .prose h2,
 .prose h3 {
   margin-top: var(--space-8);
   margin-bottom: var(--space-3);
 }
 
-.prose h2:first-child,
-.prose h3:first-child {
+.prose > h2:first-child,
+.prose > h3:first-child,
+.prose > section:first-child > h2:first-child,
+.prose > section:first-child > h3:first-child {
   margin-top: 0;
 }
 
@@ -1630,7 +1626,7 @@ a.card:focus-visible {
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   gap: var(--space-8);
-  max-width: 82rem;
+  max-width: var(--page-max);
   margin: 0 auto;
   padding: var(--space-8) var(--space-6) var(--space-16);
 }
@@ -1680,7 +1676,7 @@ a.card:focus-visible {
   text-decoration: none;
 }
 
-.app-sidebar__link .pill {
+.app-sidebar__link .status-text {
   margin-left: auto;
 }
 
@@ -1696,19 +1692,20 @@ a.card:focus-visible {
 }
 
 .app-main .page {
-  padding-top: 0;
+  max-width: none;
+  padding: 0;
 }
 
 .editor__tabs {
   display: inline-flex;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--space-2);
   padding: 2px;
 }
 
 .editor__tab {
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--space-1);
   background: transparent;
   padding: 0.25rem 0.75rem;
   color: var(--color-muted);
@@ -1797,15 +1794,6 @@ a.card:focus-visible {
     opacity: 0.45;
     transform: scale(0.8);
   }
-}
-
-.status-dot {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--color-green);
-  animation: pulse-dot 2.4s var(--ease-in-out) infinite;
 }
 
 /* ---------- Responsive ---------- */
