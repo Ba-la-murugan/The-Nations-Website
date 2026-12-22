@@ -11,7 +11,30 @@ function DiscordMark() {
   )
 }
 
-function providerHref(provider: 'discord' | 'band', returnPath: string, link: boolean) {
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.15-4.05 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.26A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.55.38-2.26V6.63H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.37l3.99-3.11Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.77c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.63l3.99 3.11c.95-2.85 3.6-4.97 6.72-4.97Z"
+      />
+    </svg>
+  )
+}
+
+function providerHref(provider: 'google' | 'band' | 'discord', returnPath: string, link: boolean) {
   const params = new URLSearchParams()
   if (returnPath.startsWith('/') && !returnPath.startsWith('//')) params.set('return', returnPath)
   if (link) params.set('link', '1')
@@ -33,7 +56,7 @@ export function LoginPage() {
         lede={
           link
             ? 'Linking a second login needs a fresh login. Choose the provider you want to add.'
-            : 'The site uses Discord or BAND. It never asks for a password, and it never sees one.'
+            : 'The site uses Google, BAND, or Discord. It never asks for a password, and it never sees one.'
         }
       />
 
@@ -50,13 +73,17 @@ export function LoginPage() {
       ) : null}
 
       <div className="stack">
-        <a className="button button--discord" href={providerHref('discord', returnPath, link)} style={{ minHeight: '3rem' }}>
-          <DiscordMark />
-          Log in with Discord
+        <a className="button" href={providerHref('google', returnPath, link)} style={{ minHeight: '3rem' }}>
+          <GoogleMark />
+          Log in with Google
         </a>
         <a className="button button--band" href={providerHref('band', returnPath, link)} style={{ minHeight: '3rem' }}>
           <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
           Log in with BAND
+        </a>
+        <a className="button button--discord" href={providerHref('discord', returnPath, link)} style={{ minHeight: '3rem' }}>
+          <DiscordMark />
+          Log in with Discord
         </a>
         <p className="hint">
           New to The Nations?{' '}
@@ -70,11 +97,11 @@ export function LoginPage() {
       <div className="card" style={{ marginTop: 'var(--space-8)' }}>
         <h3 className="card-title">How login works</h3>
         <p className="card-text">
-          We only receive your public display name, profile picture, and account ID from Discord or
-          BAND. No email address or password is ever requested or stored.
+          We only receive your public display name, profile picture, and account ID from Google,
+          BAND, or Discord. No email address or password is ever requested or stored.
         </p>
         <ul style={{ marginTop: 'var(--space-3)', marginBottom: 0 }}>
-          <li className="card-text">No passwords: sign-in is handled directly by Discord or BAND.</li>
+          <li className="card-text">No passwords: sign-in is handled directly by Google, BAND, or Discord.</li>
           <li className="card-text">One secure session cookie keeps you signed in, and you can log out from all devices at once.</li>
           <li className="card-text">You can unlink accounts or delete your profile at any time from your settings.</li>
         </ul>
