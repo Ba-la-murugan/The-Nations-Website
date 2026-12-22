@@ -1,11 +1,36 @@
--- Local Compose only. Applied to nations and nations_staging by `just db-setup`.
--- Mirrors T-P0-11's steps (schema site, the site's user, the revokes, search_path).
+-- Local PC Docker setup only. Run on both "nations" and "nations_staging" by `just db-setup`.
+--
+-- What this file does, in order:
+-- 1. Site database user and schema:
+--    - Creates the "nations_site" database login if it does not exist yet,
+--      and gives it a throwaway local-only password.
+--    - Removes default public access to the database and default schema so only
+--      approved users can connect or create tables.
+--    - Creates the "site" schema owned by "nations_site", sets "site" as its
+--      default search path, and grants it permission to connect to the database.
+-- 2. Shared "bot" schema and tables (mirrors the Discord bot database):
+--    - bot.texts: custom reply texts that leaders can edit from the website.
+--    - bot.settings: bot configuration values, including the contract version.
+--    - bot.board: live CWL clan list with league, filled/total spots, status,
+--      and month (YYYY-MM).
+--    - bot.text_defaults: built-in fallback texts synced from the bot.
+--    - bot.command_names: list of bot commands, aliases, access level, and help text.
+--    - bot.commands: custom leader-created bot commands (lowercase names, up to 2000 chars).
+-- 3. Least-privilege permissions on the "bot" schema for "nations_site":
+--    - Allows reading all six bot tables.
+--    - Allows adding, editing, and deleting rows ONLY in bot.texts and bot.commands.
+--    - Blocks writing to bot.settings, bot.board, bot.text_defaults, and bot.command_names,
+--      and blocks creating new tables in the bot schema.
+-- 4. Local sample data (safe to run more than once; existing rows are kept):
+--    - Sets bot.settings.site_contract to '1' so the website knows the bot schema matches.
+--    - Inserts default bot texts, command descriptions, and three sample CWL clans
+--      for local testing on your PC.
+
 \set ON_ERROR_STOP on
 
 SELECT 'CREATE ROLE nations_site LOGIN'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nations_site')\gexec
 
--- Throwaway local password; the real one lives only in each setup's settings.
 ALTER ROLE nations_site WITH LOGIN PASSWORD 'nations_site_local';
 
 REVOKE CONNECT ON DATABASE :"db" FROM PUBLIC;
@@ -16,8 +41,6 @@ ALTER ROLE nations_site SET search_path = site;
 ALTER ROLE nations_site IN DATABASE :"db" SET search_path = site;
 GRANT CONNECT ON DATABASE :"db" TO nations_site;
 
--- Schema bot and the site user's least-privilege grants (mirrors bot/migrations/001_init.sql,
--- 003_site_contract.sql and bot/db/site-user.sql). Local Compose only.
 CREATE SCHEMA IF NOT EXISTS bot;
 
 CREATE TABLE IF NOT EXISTS bot.texts (
@@ -74,7 +97,6 @@ GRANT INSERT, UPDATE, DELETE ON bot.texts, bot.commands TO nations_site;
 REVOKE INSERT, UPDATE, DELETE ON bot.settings, bot.board, bot.text_defaults, bot.command_names FROM nations_site;
 REVOKE CREATE ON SCHEMA bot FROM nations_site;
 
--- Local seed rows for PC staging (idempotent).
 INSERT INTO bot.settings (name, value, updated_by, updated_at)
 VALUES ('site_contract', '1', 0, now())
 ON CONFLICT (name) DO NOTHING;
