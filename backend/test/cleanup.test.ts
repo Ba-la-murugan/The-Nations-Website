@@ -45,6 +45,14 @@ async function seed() {
   )
 
   await pool.query(
+    `INSERT INTO passkey_challenges (id_hash, challenge, purpose, expires_at)
+     VALUES
+       ('old-challenge', 'c1', 'login', $1::timestamptz - interval '1 minute'),
+       ('live-challenge', 'c2', 'login', $1::timestamptz + interval '5 minutes')`,
+    [NOW],
+  )
+
+  await pool.query(
     `INSERT INTO rate_limits (key, window_start, count)
      VALUES
        ('old-window', $1::timestamptz - interval '2 days', 3),
@@ -93,6 +101,7 @@ test('removes only the expired and the old rows', async () => {
   expect(counts).toEqual({
     sessions: 2,
     loginAttempts: 1,
+    passkeyChallenges: 1,
     rateLimits: 1,
     notifications: 1,
     helpPosts: 1,
@@ -126,6 +135,7 @@ test('a second run removes nothing and is safe', async () => {
   expect(counts).toEqual({
     sessions: 0,
     loginAttempts: 0,
+    passkeyChallenges: 0,
     rateLimits: 0,
     notifications: 0,
     helpPosts: 0,
