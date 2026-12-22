@@ -1,5 +1,28 @@
--- 0002: the site's own tables (S18). Add-only, no schema name: the site user's
--- search_path is `site` (DEC-28). Every personal query names the person.
+-- Migration 0002: Main website feature tables inside the "site" schema.
+--
+-- What this file creates:
+-- - logins: links each person to their external sign-in accounts (one per provider).
+-- - clash_accounts: proven Clash of Clans player tags owned by a person, storing
+--   in-game name, Town Hall level, clan info, rank, and which account is primary
+--   (at most one primary account per person).
+-- - rosters: tracks when a leader locks a clan's player list and who locked it.
+-- - roster_players: saved player tags and names for each locked clan roster.
+-- - player_marks: leader notes marking a player in a clan as "flagged" or "handled".
+-- - announcements: news posts written by leaders, with optional edit and soft-delete dates.
+-- - help_posts: text-only Help Desk tickets created by members, with an auto-numbered
+--   ticket ID and open/closed status.
+-- - help_comments: replies on a Help Desk ticket, noting whether an admin wrote them.
+-- - help_events: timeline of when a Help Desk ticket was closed or reopened and by whom.
+-- - cwl_guide: maps each CWL league to the Town Hall levels allowed in that league.
+-- - board_seen: remembers which CWL board states have already triggered alerts each month.
+-- - cache: short-term saved JSON responses (such as Clash API clan data).
+-- - change_record: audit log of important actions (who did what, when, and on which target).
+-- - notification_settings: per-person on/off switches for each notification type.
+-- - notification_events: prevents sending duplicate notifications for the same event.
+-- - push_subscriptions: browser Web Push endpoints and keys for each user's devices.
+-- - villages: saved Clash of Clans village snapshots for the upgrade tracker.
+-- - village_items: individual buildings, heroes, and troops inside a saved village.
+-- - plans: ordered upgrade queue steps for a saved village.
 
 CREATE TABLE logins (
   person_id text NOT NULL REFERENCES people (id) ON DELETE CASCADE,

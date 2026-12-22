@@ -1,5 +1,16 @@
--- 0006: Passkeys (WebAuthn) for passwordless backup/primary sign-in.
--- Public keys and one-time challenges only; no emails or passwords stored.
+-- Migration 0006: Passkeys (WebAuthn) tables for passwordless sign-in.
+-- No emails or passwords are stored anywhere in these tables.
+--
+-- What this file creates:
+-- - passkeys: stores each user's registered device passkeys (credential ID,
+--   owner person_id, friendly device name, public key bytes, signature counter,
+--   device type, backup status, transport hints, creation time, and last-used time).
+--   Deleted automatically if the person deletes their account.
+-- - passkeys_person: fast index for listing a user's passkeys newest-first.
+-- - passkey_challenges: short-lived, single-use challenge tokens (stored as hashes)
+--   used while registering a new passkey or signing in with an existing passkey.
+--   Deleted automatically when expired or when the person is deleted.
+-- - passkey_challenges_expiry: fast index for cleaning up expired challenges daily.
 
 CREATE TABLE passkeys (
   id text PRIMARY KEY,

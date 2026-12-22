@@ -1,5 +1,19 @@
--- 0001: the tables the daily clean-up (DEC-17) and the login work need first.
--- No schema name anywhere: the site user's search_path is `site` (S18, DEC-28).
+-- Migration 0001: Core user, session, login, rate-limit, and notification tables.
+-- All tables live inside the "site" schema (the site user's default search path).
+--
+-- What this file creates:
+-- - people: each registered user's display name, profile picture, site role
+--   (none, rep, admin, or owner), and CWL team flag. A unique rule allows at most
+--   one owner across the whole site.
+-- - sessions: active sign-in sessions stored as hashed tokens (never raw tokens),
+--   tracking which login provider was used, Discord 2FA status, idle timeout, and
+--   maximum expiry time. Deleted automatically if the person is deleted.
+-- - login_attempts: short-lived, one-time login/linking checks (state, PKCE verifier,
+--   and return path) cleaned up automatically after they expire.
+-- - rate_limits: per-IP and per-action request counters grouped by time window
+--   to stop spam and brute-force attempts.
+-- - notifications: in-app alerts for each person (message, optional link, read status),
+--   indexed newest-first per person and deleted automatically if the person is deleted.
 
 CREATE TABLE people (
   id text PRIMARY KEY,

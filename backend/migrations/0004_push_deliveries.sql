@@ -1,8 +1,14 @@
--- 0004: the Web Push delivery queue (S21, T-P8-03). A new notification queues
--- one delivery for each device its person has already turned on, so the job can
--- send it, try a failure again at most three times, and drop a device the push
--- service reports as gone. Nothing about a notification leaves the site until
--- the job sends it for that person's own devices.
+-- Migration 0004: Web Push delivery queue and automatic queueing trigger.
+--
+-- What this file creates:
+-- - push_deliveries: tracks each pending or finished browser push notification
+--   for a specific user device, including retry count, last error message, and
+--   completion time. Rows are removed automatically if the notification or
+--   device subscription is deleted.
+-- - push_deliveries_open: fast index for finding unsent deliveries waiting to be sent.
+-- - queue_push_deliveries() and notifications_queue_push trigger: whenever a new
+--   notification is inserted for a person, automatically queues one delivery row
+--   for each browser push device that person has turned on.
 
 CREATE TABLE push_deliveries (
   notification_id text NOT NULL REFERENCES notifications (id) ON DELETE CASCADE,
