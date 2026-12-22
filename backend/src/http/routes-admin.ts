@@ -315,14 +315,19 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
           lastError: "The bot's tables are not available until T-P6-00.",
         },
         {
-          name: 'Discord login',
+          name: 'Google login',
           lastSuccess: null,
-          lastError: services.config.discord ? null : 'Not set up yet.',
+          lastError: services.config.google ? null : 'Not set up yet.',
         },
         {
           name: 'BAND login',
           lastSuccess: null,
           lastError: services.config.band ? null : 'Not set up yet.',
+        },
+        {
+          name: 'Discord login',
+          lastSuccess: null,
+          lastError: services.config.discord ? null : 'Not set up yet.',
         },
         {
           name: 'Push',
