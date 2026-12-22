@@ -33,11 +33,17 @@ export const ACCESS = {
 
   'GET /api/auth/:provider/start': 'public',
   'GET /api/auth/:provider/callback': 'public',
+  'POST /api/auth/passkey/start': 'public',
+  'POST /api/auth/passkey/finish': 'public',
   'POST /api/auth/logout': 'logged-in',
   'POST /api/auth/logout-everywhere': 'logged-in',
 
   'GET /api/me/logins': 'logged-in',
   'DELETE /api/me/logins/:provider': 'logged-in',
+  'GET /api/me/passkeys': 'logged-in',
+  'POST /api/me/passkeys/register/start': 'logged-in',
+  'POST /api/me/passkeys/register/finish': 'logged-in',
+  'DELETE /api/me/passkeys/:id': 'logged-in',
   'GET /api/me/accounts': 'logged-in',
   'POST /api/me/accounts': 'logged-in',
   'DELETE /api/me/accounts/:tag': 'logged-in',

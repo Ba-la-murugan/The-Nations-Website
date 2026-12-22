@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
-import { setCookie } from 'hono/cookie'
+import { getCookie, setCookie } from 'hono/cookie'
+import type { RegistrationResponseJSON } from '@simplewebauthn/server'
 import type { Env } from '../app.ts'
 import { defineRoute } from './routes.ts'
 import { readJson } from './body.ts'
@@ -12,7 +13,12 @@ import { hit } from './rate-limit.ts'
 import { readPage } from './routes-public.ts'
 import type { Services } from '../services.ts'
 import { unreadNotifications } from '../auth/viewer.ts'
-import { clearedCookie, SESSION_COOKIE } from '../auth/sessions.ts'
+import { clearedCookie, PASSKEY_COOKIE, passkeyCookie, SESSION_COOKIE } from '../auth/sessions.ts'
+import {
+  finishPasskeyRegistration,
+  listPasskeys,
+  startPasskeyRegistration,
+} from '../auth/passkeys.ts'
 import { pathParam } from './params.ts'
 
 const KINDS = ['cwl-open', 'announcement', 'role', 'upgrade', 'help'] as const
@@ -104,7 +110,10 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     if (provider !== 'discord' && provider !== 'google' && provider !== 'band') throw new HttpError(404, 'Not found.')
 
     const count = await pool.query<{ count: string }>(
-      'SELECT count(*)::text AS count FROM logins WHERE person_id = $1',
+      `SELECT (
+         (SELECT count(*) FROM logins WHERE person_id = $1) +
+         (SELECT count(*) FROM passkeys WHERE person_id = $1)
+       )::text AS count`,
       [viewer.personId],
     )
 
@@ -120,6 +129,127 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
 
     await record(pool, viewer.personId, 'login.unlink', provider)
+    return c.json({ ok: true })
+  })
+
+  defineRoute(app, 'GET', '/api/me/passkeys', async (c) => {
+    const viewer = c.get('viewer')!
+    return c.json({ passkeys: await listPasskeys(pool, viewer.personId) })
+  })
+
+  defineRoute(app, 'POST', '/api/me/passkeys/register/start', async (c) => {
+    const viewer = c.get('viewer')!
+    if (!viewer.recentLogin) {
+      throw new HttpError(401, 'Log in again to do this.', 'recent-login')
+    }
+    if (!services.config.publicUrl) {
+      throw new HttpError(503, 'Passkeys need the site address to be set up.', 'login-unavailable')
+    }
+
+    const limited = await hit(
+      pool,
+      `passkey-reg:${viewer.personId}`,
+      { limit: 10, windowMs: 60_000 },
+      services.now(),
+    )
+    if (!limited.allowed) throw new HttpError(429, 'Too many requests. Please wait a moment.')
+
+    const body = await readJson(
+      c,
+      object({ label: text({ min: 0, max: 80 }) }, { optional: ['label'] }),
+    )
+    const label = body.label?.trim() || 'Passkey'
+
+    const started = await startPasskeyRegistration(pool, {
+      personId: viewer.personId,
+      displayName: viewer.displayName,
+      label,
+      publicUrl: services.config.publicUrl,
+      now: services.now(),
+    })
+
+    setCookie(c, PASSKEY_COOKIE, started.token, passkeyCookie(started.token))
+    return c.json({ options: started.options })
+  })
+
+  defineRoute(app, 'POST', '/api/me/passkeys/register/finish', async (c) => {
+    const viewer = c.get('viewer')!
+    if (!viewer.recentLogin) {
+      throw new HttpError(401, 'Log in again to do this.', 'recent-login')
+    }
+    if (!services.config.publicUrl) {
+      throw new HttpError(503, 'Passkeys need the site address to be set up.', 'login-unavailable')
+    }
+
+    const token = getCookie(c, PASSKEY_COOKIE)
+    setCookie(c, PASSKEY_COOKIE, '', clearedCookie())
+    if (!token) throw new HttpError(400, 'Passkey setup expired. Try again.')
+
+    let payload: unknown
+    try {
+      payload = await c.req.json()
+    } catch {
+      throw new HttpError(400, 'That request could not be read.')
+    }
+
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new HttpError(400, 'That request could not be read.')
+    }
+
+    const response = (payload as Record<string, unknown>).response
+    if (
+      !response ||
+      typeof response !== 'object' ||
+      Array.isArray(response) ||
+      typeof (response as { id?: unknown }).id !== 'string'
+    ) {
+      throw new HttpError(400, 'Passkey response is missing.')
+    }
+
+    let created
+    try {
+      created = await finishPasskeyRegistration(pool, {
+        token,
+        personId: viewer.personId,
+        response: response as RegistrationResponseJSON,
+        publicUrl: services.config.publicUrl,
+        now: services.now(),
+      })
+    } catch (error) {
+      console.error('passkey register failed:', error instanceof Error ? error.message : error)
+      throw new HttpError(400, 'Could not verify that passkey. Try again.')
+    }
+
+    if (!created) throw new HttpError(400, 'Could not verify that passkey. Try again.')
+
+    await record(pool, viewer.personId, 'passkey.add', created.id)
+    return c.json({ ok: true, passkey: created })
+  })
+
+  defineRoute(app, 'DELETE', '/api/me/passkeys/:id', async (c) => {
+    const viewer = c.get('viewer')!
+    const id = pathParam(c, 'id')
+    if (!id) throw new HttpError(404, 'Not found.')
+
+    const count = await pool.query<{ count: string }>(
+      `SELECT (
+         (SELECT count(*) FROM logins WHERE person_id = $1) +
+         (SELECT count(*) FROM passkeys WHERE person_id = $1)
+       )::text AS count`,
+      [viewer.personId],
+    )
+
+    if (Number(count.rows[0]?.count ?? 0) <= 1) {
+      throw new HttpError(400, 'One login must stay. Link another before removing this passkey.')
+    }
+
+    const result = await pool.query('DELETE FROM passkeys WHERE id = $1 AND person_id = $2', [
+      id,
+      viewer.personId,
+    ])
+    if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
+
+    await record(pool, viewer.personId, 'passkey.remove', id)
     return c.json({ ok: true })
   })
 

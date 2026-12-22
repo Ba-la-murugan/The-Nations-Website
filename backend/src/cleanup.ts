@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 export type CleanupCounts = {
   sessions: number
   loginAttempts: number
+  passkeyChallenges: number
   rateLimits: number
   notifications: number
   helpPosts: number
@@ -27,6 +28,10 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
     const loginAttempts = await client.query('DELETE FROM login_attempts WHERE expires_at < $1', [
       now,
     ])
+    const passkeyChallenges = await client.query(
+      'DELETE FROM passkey_challenges WHERE expires_at < $1',
+      [now],
+    )
     const rateLimits = await client.query(
       `DELETE FROM rate_limits WHERE window_start < $1::timestamptz - interval '1 day'`,
       [now],
@@ -54,6 +59,7 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
     return {
       sessions: sessions.rowCount ?? 0,
       loginAttempts: loginAttempts.rowCount ?? 0,
+      passkeyChallenges: passkeyChallenges.rowCount ?? 0,
       rateLimits: rateLimits.rowCount ?? 0,
       notifications: notifications.rowCount ?? 0,
       helpPosts: helpPosts.rowCount ?? 0,

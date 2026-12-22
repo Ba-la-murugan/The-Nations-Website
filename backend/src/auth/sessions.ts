@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 
 export const SESSION_COOKIE = '__Host-tn_session'
 export const LOGIN_COOKIE = '__Host-tn_login'
+export const PASSKEY_COOKIE = '__Host-tn_passkey'
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000
 const NINETY_DAYS = 90 * 24 * 60 * 60 * 1000
@@ -25,7 +26,7 @@ export type SessionRow = {
 export async function createSession(
   pool: Pool,
   personId: string,
-  provider: 'discord' | 'google' | 'band',
+  provider: 'discord' | 'google' | 'band' | 'passkey',
   discordTwoFactor: boolean,
   now: Date = new Date(),
 ): Promise<string> {
@@ -85,6 +86,17 @@ export function loginCookie(token: string) {
     sameSite: 'Lax' as const,
     path: '/',
     maxAge: 10 * 60,
+  }
+}
+
+export function passkeyCookie(token: string) {
+  return {
+    value: token,
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax' as const,
+    path: '/',
+    maxAge: 5 * 60,
   }
 }
 

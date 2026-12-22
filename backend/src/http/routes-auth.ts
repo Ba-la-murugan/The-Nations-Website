@@ -7,16 +7,20 @@ import { defineRoute } from './routes.ts'
 import { HttpError } from './errors.ts'
 import { hit, LIMITS } from './rate-limit.ts'
 import { consumeAttempt, finishAttempt, safeReturnPath, startAttempt, type Provider } from '../auth/oauth.ts'
+import { finishPasskeyLogin, startPasskeyLogin } from '../auth/passkeys.ts'
 import {
   SESSION_COOKIE,
   LOGIN_COOKIE,
+  PASSKEY_COOKIE,
   clearedCookie,
   createSession,
   endAllSessions,
   endSession,
   loginCookie,
+  passkeyCookie,
   sessionCookie,
 } from '../auth/sessions.ts'
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import type { Services } from '../services.ts'
 
 function providerOf(value: string | undefined): Provider {
@@ -157,6 +161,84 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     setCookie(c, SESSION_COOKIE, token, sessionCookie(token))
 
     return c.redirect(safeReturnPath(attempt.return_path ?? undefined))
+  })
+
+  defineRoute(app, 'POST', '/api/auth/passkey/start', async (c) => {
+    if (!services.config.publicUrl) {
+      throw new HttpError(503, 'Login needs the site address to be set up.', 'login-unavailable')
+    }
+
+    const limited = await hit(pool, `login:${c.get('ip')}`, LIMITS.login, services.now())
+    if (!limited.allowed) throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
+
+    const started = await startPasskeyLogin(pool, {
+      publicUrl: services.config.publicUrl,
+      now: services.now(),
+    })
+
+    setCookie(c, PASSKEY_COOKIE, started.token, passkeyCookie(started.token))
+    return c.json({ options: started.options })
+  })
+
+  defineRoute(app, 'POST', '/api/auth/passkey/finish', async (c) => {
+    if (!services.config.publicUrl) {
+      throw new HttpError(503, 'Login needs the site address to be set up.', 'login-unavailable')
+    }
+
+    const limited = await hit(pool, `login:${c.get('ip')}`, LIMITS.login, services.now())
+    if (!limited.allowed) throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
+
+    const token = getCookie(c, PASSKEY_COOKIE)
+    setCookie(c, PASSKEY_COOKIE, '', clearedCookie())
+    if (!token) throw new HttpError(401, 'Passkey sign-in did not work. Try again.')
+
+    let payload: unknown
+    try {
+      payload = await c.req.json()
+    } catch {
+      throw new HttpError(400, 'That request could not be read.')
+    }
+
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new HttpError(400, 'That request could not be read.')
+    }
+
+    const record = payload as Record<string, unknown>
+    const response = record.response
+    const returnPath = typeof record.returnPath === 'string' ? record.returnPath : undefined
+
+    if (
+      !response ||
+      typeof response !== 'object' ||
+      Array.isArray(response) ||
+      typeof (response as { id?: unknown }).id !== 'string'
+    ) {
+      throw new HttpError(400, 'Passkey response is missing.')
+    }
+
+    const now = services.now()
+    let matched: { personId: string; passkeyId: string } | null = null
+    try {
+      matched = await finishPasskeyLogin(pool, {
+        token,
+        response: response as AuthenticationResponseJSON,
+        publicUrl: services.config.publicUrl,
+        now,
+      })
+    } catch (error) {
+      console.error('passkey login failed:', error instanceof Error ? error.message : error)
+      throw new HttpError(401, 'Passkey sign-in did not work. Try again.')
+    }
+
+    if (!matched) throw new HttpError(401, 'Passkey sign-in did not work. Try again.')
+
+    const previous = getCookie(c, SESSION_COOKIE)
+    if (previous) await endSession(pool, previous)
+
+    const sessionToken = await createSession(pool, matched.personId, 'passkey', false, now)
+    setCookie(c, SESSION_COOKIE, sessionToken, sessionCookie(sessionToken))
+
+    return c.json({ ok: true, redirect: safeReturnPath(returnPath) })
   })
 
   defineRoute(app, 'POST', '/api/auth/logout', async (c) => {
