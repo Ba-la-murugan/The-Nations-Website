@@ -347,3 +347,102 @@ test('a BAND callback without the attempt cookie is refused', async () => {
   const callback = await instance.request('/api/auth/band/callback?code=abc')
   expect(callback.headers.get('location')).toBe('/login?error=1')
 })
+
+const GOOGLE = { clientId: 'google-id', clientSecret: 'google-secret' }
+
+function googleApp(profile: Record<string, unknown>, options: { tokenOk?: boolean; profileOk?: boolean } = {}) {
+  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+    const target = String(url)
+
+    if (target === 'https://oauth2.googleapis.com/token') {
+      const body = init?.body instanceof URLSearchParams ? init.body : new URLSearchParams(String(init?.body ?? ''))
+      if (!body.get('code_verifier')) return new Response('{}', { status: 400 })
+      if (options.tokenOk === false) return new Response('{}', { status: 400 })
+      return new Response(JSON.stringify({ access_token: 'google-token' }), { status: 200 })
+    }
+
+    if (target === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      if (options.profileOk === false) return new Response('{}', { status: 500 })
+      return new Response(JSON.stringify(profile), { status: 200 })
+    }
+
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+
+  return createApp(pool, {
+    servePages: false,
+    config: { publicUrl: 'https://thenations.test', google: GOOGLE },
+    fetchImpl,
+  })
+}
+
+test('a Google login starts with state and PKCE, then makes a person and a session', async () => {
+  const instance = googleApp({
+    sub: 'google-sub-1',
+    name: 'Grace',
+    picture: 'https://lh3.googleusercontent.com/a/photo',
+  })
+
+  const start = await instance.request('/api/auth/google/start?return=%2Fapp%2Fprofile')
+  expect(start.status).toBe(302)
+
+  const location = new URL(start.headers.get('location') ?? '')
+  expect(location.origin + location.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth')
+  expect(location.searchParams.get('scope')).toBe('openid profile')
+  expect(location.searchParams.get('state')).toBeTruthy()
+  expect(location.searchParams.get('code_challenge')).toBeTruthy()
+  expect(location.searchParams.get('code_challenge_method')).toBe('S256')
+  expect(location.searchParams.get('redirect_uri')).toBe('https://thenations.test/api/auth/google/callback')
+
+  const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+  expect(attemptCookie).toBeTruthy()
+
+  const callback = await instance.request(
+    `/api/auth/google/callback?code=abc&state=${encodeURIComponent(location.searchParams.get('state') ?? '')}`,
+    { headers: { Cookie: `__Host-tn_login=${attemptCookie}` } },
+  )
+
+  expect(callback.status).toBe(302)
+  expect(callback.headers.get('location')).toBe('/app/profile')
+
+  const sessionCookie = cookieValue(callback.headers.get('set-cookie'), '__Host-tn_session')
+  const me = await instance.request('/api/me', { headers: { Cookie: `__Host-tn_session=${sessionCookie}` } })
+  expect(await me.json()).toMatchObject({ loggedIn: true, displayName: 'Grace', discordTwoFactor: false })
+
+  const logins = await pool.query("SELECT provider FROM logins WHERE provider_user_id = 'google-sub-1'")
+  expect(logins.rows[0]?.provider).toBe('google')
+})
+
+test('a Google callback without state or with wrong state is refused and makes no person', async () => {
+  const instance = googleApp({ sub: 'google-sub-2', name: 'Bad State' })
+
+  const startMissing = await instance.request('/api/auth/google/start')
+  const cookieMissing = cookieValue(startMissing.headers.get('set-cookie'), '__Host-tn_login')
+  const missingState = await instance.request('/api/auth/google/callback?code=abc', {
+    headers: { Cookie: `__Host-tn_login=${cookieMissing}` },
+  })
+  expect(missingState.headers.get('location')).toBe('/login?error=1')
+
+  const startWrong = await instance.request('/api/auth/google/start')
+  const cookieWrong = cookieValue(startWrong.headers.get('set-cookie'), '__Host-tn_login')
+  const wrongState = await instance.request('/api/auth/google/callback?code=abc&state=wrong', {
+    headers: { Cookie: `__Host-tn_login=${cookieWrong}` },
+  })
+  expect(wrongState.headers.get('location')).toBe('/login?error=1')
+
+  const people = await pool.query('SELECT count(*)::int AS count FROM people')
+  expect(people.rows[0].count).toBe(0)
+})
+
+test('a Google callback with malformed profile or token error makes no person', async () => {
+  const malformed = googleApp({ name: 'No Sub' })
+  const start = await malformed.request('/api/auth/google/start')
+  const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+
+  const callback = await malformed.request(`/api/auth/google/callback?code=abc&state=${encodeURIComponent(state)}`, {
+    headers: { Cookie: `__Host-tn_login=${attemptCookie}` },
+  })
+  expect(callback.headers.get('location')).toBe('/login?error=1')
+  expect((await pool.query('SELECT count(*)::int AS count FROM people')).rows[0].count).toBe(0)
+})
