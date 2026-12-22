@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Bell, LayoutDashboard, LogIn, Menu, Moon, Sun, X } from 'lucide-react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Bell, LayoutDashboard, LogIn, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
 import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/session'
+import { api } from '../lib/api'
 import { SupercellNotice } from './ui'
 
 const NAV = [
@@ -47,8 +48,23 @@ function ThemeToggle() {
 
 export function Header() {
   const { pathname } = useLocation()
-  const { viewer } = useSession()
+  const navigate = useNavigate()
+  const { viewer, reload } = useSession()
   const [open, setOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  async function logout() {
+    if (loggingOut) return
+    setLoggingOut(true)
+    try {
+      await api('/api/auth/logout', { method: 'POST' })
+    } finally {
+      setOpen(false)
+      reload()
+      setLoggingOut(false)
+      navigate('/')
+    }
+  }
 
   useEffect(() => {
     setOpen(false)
@@ -97,6 +113,15 @@ export function Header() {
                   <LayoutDashboard size={16} aria-hidden="true" />
                   Dashboard
                 </Link>
+                <button
+                  type="button"
+                  className="button button--small top-bar__wide"
+                  onClick={() => void logout()}
+                  disabled={loggingOut}
+                >
+                  <LogOut size={16} aria-hidden="true" />
+                  {loggingOut ? 'Logging out…' : 'Log out'}
+                </button>
               </>
             ) : (
               <Link to="/login" className="button button--primary button--small">
@@ -143,6 +168,15 @@ export function Header() {
               <NavLink to="/app/notifications" className="nav__link">
                 Notifications
               </NavLink>
+              <button
+                type="button"
+                className="nav__link"
+                style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
+                onClick={() => void logout()}
+                disabled={loggingOut}
+              >
+                {loggingOut ? 'Logging out…' : 'Log out'}
+              </button>
             </>
           ) : (
             <NavLink to="/login" className="nav__link">
