@@ -1,7 +1,12 @@
-import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle } from 'lucide-react'
+import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, Fingerprint } from 'lucide-react'
+import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { BAND_URL } from '../components/Shell'
 import { PageHeader } from '../components/ui'
+import { api, ApiFailure } from '../lib/api'
+import { useSession } from '../lib/session'
 
 function DiscordMark() {
   return (
@@ -43,11 +48,46 @@ function providerHref(provider: 'google' | 'band' | 'discord', returnPath: strin
 }
 
 export function LoginPage() {
+  const navigate = useNavigate()
+  const { reload: reloadSession } = useSession()
   const [search] = useSearchParams()
   const returnPath = search.get('return') || '/app'
   const link = search.get('link') === '1'
   const failed = search.get('error')
   const reason = search.get('reason')
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const [passkeyError, setPasskeyError] = useState<string | null>(null)
+  const supportsPasskeys = browserSupportsWebAuthn()
+
+  async function loginWithPasskey() {
+    if (passkeyBusy) return
+    setPasskeyError(null)
+    setPasskeyBusy(true)
+    try {
+      const started = await api<{ options: PublicKeyCredentialRequestOptionsJSON }>(
+        '/api/auth/passkey/start',
+        { method: 'POST' },
+      )
+      const response = await startAuthentication({ optionsJSON: started.options })
+      const finished = await api<{ ok: boolean; redirect: string }>('/api/auth/passkey/finish', {
+        method: 'POST',
+        body: { response, returnPath },
+      })
+      reloadSession()
+      navigate(finished.redirect || '/app')
+    } catch (error) {
+      if (error instanceof Error && error.name === 'NotAllowedError') {
+        return
+      }
+      if (error instanceof ApiFailure) {
+        setPasskeyError(error.message)
+      } else {
+        setPasskeyError('Passkey sign-in did not work. Try again.')
+      }
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
 
   return (
     <div className="page">
@@ -61,13 +101,15 @@ export function LoginPage() {
       />
 
       <div style={{ maxWidth: '34rem' }}>
-      {failed ? (
+      {failed || passkeyError ? (
         <div className="state state--error" role="alert" style={{ marginBottom: 'var(--space-6)' }}>
           <AlertTriangle size={24} aria-hidden="true" style={{ color: 'var(--color-red-text)' }} />
           <p>
-            {reason === 'recent-login'
-              ? 'Log in again to do this.'
-              : 'Log in did not work. Try again.'}
+            {passkeyError
+              ? passkeyError
+              : reason === 'recent-login'
+                ? 'Log in again to do this.'
+                : 'Log in did not work. Try again.'}
           </p>
         </div>
       ) : null}
@@ -85,6 +127,18 @@ export function LoginPage() {
           <DiscordMark />
           Log in with Discord
         </a>
+        {!link && supportsPasskeys ? (
+          <button
+            type="button"
+            className="button"
+            style={{ minHeight: '3rem' }}
+            onClick={() => void loginWithPasskey()}
+            disabled={passkeyBusy}
+          >
+            <Fingerprint size={18} aria-hidden="true" />
+            {passkeyBusy ? 'Waiting for passkey…' : 'Log in with a passkey'}
+          </button>
+        ) : null}
         <p className="hint">
           New to The Nations?{' '}
           <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
@@ -101,7 +155,7 @@ export function LoginPage() {
           BAND, or Discord. No email address or password is ever requested or stored.
         </p>
         <ul style={{ marginTop: 'var(--space-3)', marginBottom: 0 }}>
-          <li className="card-text">No passwords: sign-in is handled directly by Google, BAND, or Discord.</li>
+          <li className="card-text">No passwords: sign-in is handled directly by Google, BAND, Discord, or a device passkey you add in Profile.</li>
           <li className="card-text">One secure session cookie keeps you signed in, and you can log out from all devices at once.</li>
           <li className="card-text">You can unlink accounts or delete your profile at any time from your settings.</li>
         </ul>

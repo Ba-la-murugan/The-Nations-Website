@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertTriangle, KeyRound, Plus, ShieldCheck, Star, Trash2, UserRound } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { AlertTriangle, Fingerprint, KeyRound, LogOut, Plus, ShieldCheck, Star, Trash2, UserRound } from 'lucide-react'
+import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
+import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
 import { AppLayout } from '../../components/AppLayout'
 import { InlineSpinner, PageHeader, Pill } from '../../components/ui'
 import { useSession } from '../../lib/session'
@@ -24,17 +26,33 @@ type LoginsPayload = {
   logins: { provider: 'discord' | 'google' | 'band'; createdAt: string }[]
 }
 
+type PasskeysPayload = {
+  passkeys: {
+    id: string
+    label: string
+    deviceType: string
+    backedUp: boolean
+    createdAt: string
+    lastUsedAt: string | null
+  }[]
+}
+
 export function ProfilePage() {
+  const navigate = useNavigate()
   const { viewer, reload: reloadSession } = useSession()
   const accounts = useApi<AccountsPayload>('/api/me/accounts')
   const logins = useApi<LoginsPayload>('/api/me/logins')
+  const passkeys = useApi<PasskeysPayload>('/api/me/passkeys')
 
   const [tag, setTag] = useState('')
   const [token, setToken] = useState('')
+  const [passkeyLabel, setPasskeyLabel] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string; requestId?: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleteText, setDeleteText] = useState('')
+  const supportsPasskeys = browserSupportsWebAuthn()
+  const totalLoginMethods = (logins.data?.logins.length ?? 0) + (passkeys.data?.passkeys.length ?? 0)
 
   async function addAccount(event: React.FormEvent) {
     event.preventDefault()
@@ -105,6 +123,63 @@ export function ProfilePage() {
     }
   }
 
+  async function addPasskey(event: React.FormEvent) {
+    event.preventDefault()
+    setMessage(null)
+    setBusy(true)
+    try {
+      const started = await api<{ options: PublicKeyCredentialCreationOptionsJSON }>(
+        '/api/me/passkeys/register/start',
+        { method: 'POST', body: { label: passkeyLabel.trim() } },
+      )
+      const response = await startRegistration({ optionsJSON: started.options })
+      await api('/api/me/passkeys/register/finish', {
+        method: 'POST',
+        body: { response },
+      })
+      setPasskeyLabel('')
+      setMessage({ tone: 'ok', text: 'Passkey added.' })
+      passkeys.reload()
+    } catch (error) {
+      if (error instanceof Error && error.name === 'NotAllowedError') {
+        return
+      }
+      const failure = error instanceof ApiFailure ? error : new ApiFailure('Could not add that passkey.', 0)
+      setMessage({ tone: 'error', text: failure.message, requestId: failure.requestId })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removePasskey(id: string) {
+    setMessage(null)
+    setBusy(true)
+    try {
+      await api(`/api/me/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      passkeys.reload()
+    } catch (error) {
+      const failure = error instanceof ApiFailure ? error : new ApiFailure('Something went wrong.', 0)
+      setMessage({ tone: 'error', text: failure.message, requestId: failure.requestId })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function logout(everywhere: boolean) {
+    setMessage(null)
+    setBusy(true)
+    try {
+      await api(everywhere ? '/api/auth/logout-everywhere' : '/api/auth/logout', { method: 'POST' })
+      reloadSession()
+      navigate('/')
+    } catch (error) {
+      const failure = error instanceof ApiFailure ? error : new ApiFailure('Something went wrong.', 0)
+      setMessage({ tone: 'error', text: failure.message, requestId: failure.requestId })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function deleteAccount() {
     setMessage(null)
     setBusy(true)
@@ -157,18 +232,104 @@ export function ProfilePage() {
                   type="button"
                   className="button button--danger button--small"
                   onClick={() => void unlink(login.provider)}
-                  disabled={busy || (logins.data?.logins.length ?? 0) <= 1}
-                  title={(logins.data?.logins.length ?? 0) <= 1 ? 'One login must stay' : undefined}
+                  disabled={busy || totalLoginMethods <= 1}
+                  title={totalLoginMethods <= 1 ? 'One login must stay' : undefined}
                 >
                   Unlink
                 </button>
               </div>
             ))}
           </div>
-          <Link to={`/login?link=1&return=${encodeURIComponent('/app/profile')}`} className="button" style={{ marginTop: 'var(--space-4)' }}>
-            <Plus size={16} aria-hidden="true" />
-            Link another login
-          </Link>
+          <div className="row" style={{ marginTop: 'var(--space-4)' }}>
+            <Link to={`/login?link=1&return=${encodeURIComponent('/app/profile')}`} className="button">
+              <Plus size={16} aria-hidden="true" />
+              Link another login
+            </Link>
+            <button type="button" className="button" onClick={() => void logout(false)} disabled={busy}>
+              <LogOut size={16} aria-hidden="true" />
+              Log out
+            </button>
+            <button type="button" className="button" onClick={() => void logout(true)} disabled={busy}>
+              <LogOut size={16} aria-hidden="true" />
+              Log out from all devices
+            </button>
+          </div>
+        </section>
+
+        <section className="section">
+          <h2 className="card-title">
+            <Fingerprint size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+            Passkeys
+          </h2>
+          <p className="hint">
+            Add a device passkey (Windows Hello, Face ID, Touch ID, or a password manager) as a backup login with no password or email.
+          </p>
+
+          {passkeys.loading && !passkeys.data ? <InlineSpinner label="Loading passkeys" /> : null}
+
+          <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
+            {(passkeys.data?.passkeys ?? []).map((item) => (
+              <div key={item.id} className="card row row--between">
+                <div>
+                  <strong>{item.label}</strong>
+                  <p className="hint">
+                    Added {formatDate(item.createdAt)}
+                    {item.lastUsedAt ? ` · last used ${formatDate(item.lastUsedAt)}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="button button--danger button--small"
+                  onClick={() => void removePasskey(item.id)}
+                  disabled={busy || totalLoginMethods <= 1}
+                  title={totalLoginMethods <= 1 ? 'One login must stay' : undefined}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {supportsPasskeys ? (
+            <form className="card stack" style={{ marginTop: 'var(--space-4)' }} onSubmit={addPasskey}>
+              <h3 className="card-title">
+                <Plus size={16} aria-hidden="true" />
+                Add a passkey
+              </h3>
+              <div className="field">
+                <label htmlFor="passkey-label">Device name (optional)</label>
+                <input
+                  id="passkey-label"
+                  className="input"
+                  value={passkeyLabel}
+                  onChange={(event) => setPasskeyLabel(event.target.value)}
+                  placeholder="Windows laptop or iPhone"
+                  autoComplete="off"
+                  maxLength={80}
+                />
+              </div>
+              <div className="row">
+                <button
+                  type="submit"
+                  className="button button--primary"
+                  disabled={busy || !viewer?.recentLogin}
+                >
+                  <Fingerprint size={16} aria-hidden="true" />
+                  {busy ? 'Waiting for passkey…' : 'Add a passkey'}
+                </button>
+                {!viewer?.recentLogin ? (
+                  <span className="hint">
+                    <Link to={`/login?return=${encodeURIComponent('/app/profile')}`}>Log in again</Link> to add a passkey.
+                  </span>
+                ) : null}
+              </div>
+            </form>
+          ) : (
+            <p className="hint" style={{ marginTop: 'var(--space-4)' }}>
+              This browser does not support passkeys.
+            </p>
+          )}
         </section>
 
         <section className="section">
