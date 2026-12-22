@@ -1,7 +1,7 @@
 // The Nations service worker (S22). It stores the offline page and the current
 // release's built files. It never stores an /api/ answer. A new release
 // replaces it and removes the old release's files.
-const RELEASE = 'nations-2026-12-06'
+const RELEASE = 'nations-2026-12-22'
 const SHELL = [`${RELEASE}-shell`]
 const CORE = ['/offline.html', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.svg']
 
@@ -30,6 +30,13 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api/')) return
+  if (
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(
@@ -39,6 +46,15 @@ self.addEventListener('fetch', (event) => {
     )
     return
   }
+
+  const cacheable =
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/images/') ||
+    url.pathname.startsWith('/fonts/') ||
+    CORE.includes(url.pathname)
+
+  if (!cacheable) return
 
   event.respondWith(
     caches.match(request).then(

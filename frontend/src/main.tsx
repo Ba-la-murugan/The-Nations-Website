@@ -24,12 +24,26 @@ createRoot(root).render(
   </StrictMode>,
 )
 
-// S22: the service worker is registered from the site's own address. It is not
-// registered in development, where Vite's module reloads would fight the cache.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => {
-      // A failed registration only costs the offline page.
+// S22: the service worker is registered from the site's own address in
+// production only. In development, unregister any leftover service worker and
+// clear its cache so Vite's live reloads are never served stale files.
+if ('serviceWorker' in navigator) {
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      void navigator.serviceWorker.register('/sw.js').catch(() => {
+        // A failed registration only costs the offline page.
+      })
     })
-  })
+  } else {
+    void navigator.serviceWorker.getRegistrations().then((regs) => {
+      for (const reg of regs) void reg.unregister()
+    })
+    if ('caches' in window) {
+      void caches.keys().then((keys) => {
+        for (const key of keys) {
+          if (key.startsWith('nations-')) void caches.delete(key)
+        }
+      })
+    }
+  }
 }
