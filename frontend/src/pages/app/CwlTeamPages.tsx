@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, Plus, Save, Trash2 } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLevel } from '../../components/gates'
 import { EmptyState, PageHeader, Pill, Section } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
@@ -31,6 +32,12 @@ export function CwlBotPage() {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [linkDrafts, setLinkDrafts] = useState<Record<number, string>>({})
   const [newCommand, setNewCommand] = useState({ name: '', reply: '', audience: 'everyone' as 'everyone' | 'admins' })
+  const [pendingAction, setPendingAction] = useState<{
+    title: string
+    message: string
+    confirmLabel: string
+    run: () => Promise<void>
+  } | null>(null)
 
   async function saveText(name: string) {
     setBusy(true)
@@ -154,7 +161,19 @@ export function CwlBotPage() {
                           <button type="button" className="button button--small button--primary" onClick={() => void saveText(text.name)} disabled={busy}>
                             <Save size={14} aria-hidden="true" /> Save
                           </button>
-                          <button type="button" className="button button--small" onClick={() => void resetText(text.name)} disabled={busy || !text.saved}>
+                          <button
+                            type="button"
+                            className="button button--small"
+                            onClick={() =>
+                              setPendingAction({
+                                title: `Reset !${text.name} to starting text?`,
+                                message: 'Your custom reply text will be removed and replaced with the bot default.',
+                                confirmLabel: 'Reset text',
+                                run: () => resetText(text.name),
+                              })
+                            }
+                            disabled={busy || !text.saved}
+                          >
                             <Trash2 size={14} aria-hidden="true" /> Back to starting text
                           </button>
                         </div>
@@ -188,7 +207,19 @@ export function CwlBotPage() {
                           <button type="button" className="button button--small button--primary" onClick={() => void saveLink(link.level)} disabled={busy}>
                             <Save size={14} aria-hidden="true" /> Save
                           </button>
-                          <button type="button" className="button button--small" onClick={() => void resetLink(link.level)} disabled={busy || !link.saved}>
+                          <button
+                            type="button"
+                            className="button button--small"
+                            onClick={() =>
+                              setPendingAction({
+                                title: `Reset Town Hall ${link.level} base link?`,
+                                message: 'Your custom base link will be removed and replaced with the starting link.',
+                                confirmLabel: 'Reset link',
+                                run: () => resetLink(link.level),
+                              })
+                            }
+                            disabled={busy || !link.saved}
+                          >
                             <Trash2 size={14} aria-hidden="true" /> Back to starting link
                           </button>
                         </div>
@@ -208,7 +239,19 @@ export function CwlBotPage() {
                         <div className="row">
                           <Pill tone={command.audience === 'admins' ? 'red' : 'muted'}>{command.audience}</Pill>
                           {data.writable ? (
-                            <button type="button" className="button button--danger button--small" onClick={() => void removeCommand(command.name)} disabled={busy}>
+                            <button
+                              type="button"
+                              className="button button--danger button--small"
+                              onClick={() =>
+                                setPendingAction({
+                                  title: `Remove command !${command.name}?`,
+                                  message: 'The bot will stop answering this custom command.',
+                                  confirmLabel: 'Remove command',
+                                  run: () => removeCommand(command.name),
+                                })
+                              }
+                              disabled={busy}
+                            >
                               <Trash2 size={14} aria-hidden="true" /> Remove
                             </button>
                           ) : null}
@@ -244,6 +287,21 @@ export function CwlBotPage() {
             </>
           ) : null}
         </div>
+
+        <ConfirmDialog
+          open={pendingAction !== null}
+          title={pendingAction?.title ?? ''}
+          message={pendingAction?.message ?? ''}
+          confirmLabel={pendingAction?.confirmLabel ?? 'Confirm'}
+          tone="danger"
+          busy={busy}
+          onConfirm={() => {
+            if (!pendingAction) return
+            const action = pendingAction
+            void action.run().finally(() => setPendingAction(null))
+          }}
+          onCancel={() => setPendingAction(null)}
+        />
       </AppLayout>
     </RequireLevel>
   )

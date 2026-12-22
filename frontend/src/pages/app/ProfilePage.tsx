@@ -4,6 +4,7 @@ import { AlertTriangle, Fingerprint, KeyRound, LogOut, Plus, ShieldCheck, Star, 
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
 import { AppLayout } from '../../components/AppLayout'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { InlineSpinner, PageHeader, Pill } from '../../components/ui'
 import { useSession } from '../../lib/session'
 import { api, ApiFailure } from '../../lib/api'
@@ -51,6 +52,13 @@ export function ProfilePage() {
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string; requestId?: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleteText, setDeleteText] = useState('')
+  const [pendingAction, setPendingAction] = useState<{
+    title: string
+    message: string
+    confirmLabel: string
+    tone?: 'danger' | 'primary'
+    run: () => Promise<void>
+  } | null>(null)
   const supportsPasskeys = browserSupportsWebAuthn()
   const totalLoginMethods = (logins.data?.logins.length ?? 0) + (passkeys.data?.passkeys.length ?? 0)
 
@@ -231,7 +239,15 @@ export function ProfilePage() {
                 <button
                   type="button"
                   className="button button--danger button--small"
-                  onClick={() => void unlink(login.provider)}
+                  onClick={() =>
+                    setPendingAction({
+                      title: `Unlink ${login.provider} login?`,
+                      message: `You will no longer be able to sign in with ${login.provider} unless you link it again.`,
+                      confirmLabel: 'Unlink',
+                      tone: 'danger',
+                      run: () => unlink(login.provider),
+                    })
+                  }
                   disabled={busy || totalLoginMethods <= 1}
                   title={totalLoginMethods <= 1 ? 'One login must stay' : undefined}
                 >
@@ -245,11 +261,37 @@ export function ProfilePage() {
               <Plus size={16} aria-hidden="true" />
               Link another login
             </Link>
-            <button type="button" className="button" onClick={() => void logout(false)} disabled={busy}>
+            <button
+              type="button"
+              className="button"
+              onClick={() =>
+                setPendingAction({
+                  title: 'Log out?',
+                  message: 'You will be signed out on this browser.',
+                  confirmLabel: 'Log out',
+                  tone: 'primary',
+                  run: () => logout(false),
+                })
+              }
+              disabled={busy}
+            >
               <LogOut size={16} aria-hidden="true" />
               Log out
             </button>
-            <button type="button" className="button" onClick={() => void logout(true)} disabled={busy}>
+            <button
+              type="button"
+              className="button"
+              onClick={() =>
+                setPendingAction({
+                  title: 'Log out from all devices?',
+                  message: 'Every phone and computer signed into your account will be logged out right away.',
+                  confirmLabel: 'Log out everywhere',
+                  tone: 'danger',
+                  run: () => logout(true),
+                })
+              }
+              disabled={busy}
+            >
               <LogOut size={16} aria-hidden="true" />
               Log out from all devices
             </button>
@@ -280,7 +322,15 @@ export function ProfilePage() {
                 <button
                   type="button"
                   className="button button--danger button--small"
-                  onClick={() => void removePasskey(item.id)}
+                  onClick={() =>
+                    setPendingAction({
+                      title: `Remove passkey “${item.label}”?`,
+                      message: 'You will no longer be able to sign in with this passkey.',
+                      confirmLabel: 'Remove passkey',
+                      tone: 'danger',
+                      run: () => removePasskey(item.id),
+                    })
+                  }
                   disabled={busy || totalLoginMethods <= 1}
                   title={totalLoginMethods <= 1 ? 'One login must stay' : undefined}
                 >
@@ -359,7 +409,20 @@ export function ProfilePage() {
                         Make primary
                       </button>
                     ) : null}
-                    <button type="button" className="button button--danger button--small" onClick={() => void removeAccount(account.tag)} disabled={busy}>
+                    <button
+                      type="button"
+                      className="button button--danger button--small"
+                      onClick={() =>
+                        setPendingAction({
+                          title: `Unlink ${account.name ?? account.tag}?`,
+                          message: `Unlinking ${account.tag} may change your member level until you link it again.`,
+                          confirmLabel: 'Unlink account',
+                          tone: 'danger',
+                          run: () => removeAccount(account.tag),
+                        })
+                      }
+                      disabled={busy}
+                    >
                       <Trash2 size={14} aria-hidden="true" />
                       Unlink
                     </button>
@@ -447,6 +510,21 @@ export function ProfilePage() {
           </div>
         </section>
       </div>
+
+      <ConfirmDialog
+        open={pendingAction !== null}
+        title={pendingAction?.title ?? ''}
+        message={pendingAction?.message ?? ''}
+        confirmLabel={pendingAction?.confirmLabel ?? 'Confirm'}
+        tone={pendingAction?.tone ?? 'danger'}
+        busy={busy}
+        onConfirm={() => {
+          if (!pendingAction) return
+          const action = pendingAction
+          void action.run().finally(() => setPendingAction(null))
+        }}
+        onCancel={() => setPendingAction(null)}
+      />
     </AppLayout>
   )
 }

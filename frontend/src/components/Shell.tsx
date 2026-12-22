@@ -5,6 +5,7 @@ import { Bell, LayoutDashboard, LogIn, LogOut, Menu, Moon, Sun, X } from 'lucide
 import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/session'
 import { api } from '../lib/api'
+import { ConfirmDialog } from './ConfirmDialog'
 import { SupercellNotice } from './ui'
 
 const NAV = [
@@ -51,6 +52,7 @@ export function Header() {
   const navigate = useNavigate()
   const { viewer, reload } = useSession()
   const [open, setOpen] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
   async function logout() {
@@ -59,6 +61,7 @@ export function Header() {
     try {
       await api('/api/auth/logout', { method: 'POST' })
     } finally {
+      setConfirmLogout(false)
       setOpen(false)
       reload()
       setLoggingOut(false)
@@ -116,7 +119,7 @@ export function Header() {
                 <button
                   type="button"
                   className="button button--small top-bar__wide"
-                  onClick={() => void logout()}
+                  onClick={() => setConfirmLogout(true)}
                   disabled={loggingOut}
                 >
                   <LogOut size={16} aria-hidden="true" />
@@ -172,7 +175,7 @@ export function Header() {
                 type="button"
                 className="nav__link"
                 style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
-                onClick={() => void logout()}
+                onClick={() => setConfirmLogout(true)}
                 disabled={loggingOut}
               >
                 {loggingOut ? 'Logging out…' : 'Log out'}
@@ -185,6 +188,17 @@ export function Header() {
           )}
         </nav>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Log out?"
+        message="You will be signed out on this browser. You can sign back in any time."
+        confirmLabel="Log out"
+        tone="primary"
+        busy={loggingOut}
+        onConfirm={() => void logout()}
+        onCancel={() => setConfirmLogout(false)}
+      />
     </>
   )
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Lock, MessageSquare, Plus, Unlock } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireSession } from '../../components/gates'
 import { MarkdownEditor } from '../../components/MarkdownEditor'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
@@ -234,6 +235,7 @@ export function HelpThreadPage() {
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
   const [error, setError] = useState<ApiFailure | null>(null)
 
   async function addComment(event: React.FormEvent) {
@@ -323,7 +325,7 @@ export function HelpThreadPage() {
             {isAdmin ? <Pill tone="muted">Admin view</Pill> : null}
             {isAdmin ? (
               data.state === 'open' ? (
-                <button type="button" className="button button--small" onClick={() => void setState('closed')} disabled={busy}>
+                <button type="button" className="button button--small" onClick={() => setConfirmClose(true)} disabled={busy}>
                   <Lock size={14} aria-hidden="true" /> Close
                 </button>
               ) : (
@@ -410,6 +412,19 @@ export function HelpThreadPage() {
           </div>
         </form>
       </div>
+
+      <ConfirmDialog
+        open={confirmClose}
+        title={`Close Help Desk post #${data.number}?`}
+        message="The post will be marked closed. Admins can reopen it later if needed."
+        confirmLabel="Close post"
+        tone="primary"
+        busy={busy}
+        onConfirm={() => {
+          void setState('closed').finally(() => setConfirmClose(false))
+        }}
+        onCancel={() => setConfirmClose(false)}
+      />
     </AppLayout>
   )
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, Shield, Users } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLevel } from '../../components/gates'
 import { EmptyState, PageHeader, Pill } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
@@ -32,6 +33,7 @@ export function AdminUsersPage() {
   const { data, loading, error, reload } = useApi<UsersPayload>(`/api/admin/users?${query.toString()}`, [page])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [confirmUser, setConfirmUser] = useState<{ id: string; displayName: string } | null>(null)
 
   async function endSessions(id: string) {
     setBusy(true)
@@ -76,7 +78,12 @@ export function AdminUsersPage() {
                     </p>
                     {user.accounts.length > 0 ? <p className="tag">{user.accounts.join(' · ')}</p> : null}
                   </div>
-                  <button type="button" className="button button--small" onClick={() => void endSessions(user.id)} disabled={busy}>
+                  <button
+                    type="button"
+                    className="button button--small"
+                    onClick={() => setConfirmUser({ id: user.id, displayName: user.displayName })}
+                    disabled={busy}
+                  >
                     End all sessions
                   </button>
                 </div>
@@ -92,6 +99,21 @@ export function AdminUsersPage() {
             </div>
           ) : null}
         </div>
+
+        <ConfirmDialog
+          open={confirmUser !== null}
+          title={confirmUser ? `End all sessions for ${confirmUser.displayName}?` : ''}
+          message="They will be signed out on every device right away."
+          confirmLabel="End all sessions"
+          tone="danger"
+          busy={busy}
+          onConfirm={() => {
+            if (!confirmUser) return
+            const target = confirmUser
+            void endSessions(target.id).finally(() => setConfirmUser(null))
+          }}
+          onCancel={() => setConfirmUser(null)}
+        />
       </AppLayout>
     </RequireLevel>
   )

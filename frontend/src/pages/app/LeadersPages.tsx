@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Megaphone, Pencil, Trash2 } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLevel } from '../../components/gates'
 import { EmptyState, PageHeader, Pill, Section } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
@@ -15,6 +16,7 @@ export function LeadersAnnouncementsPage() {
   const [editing, setEditing] = useState<Announcement | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState<Announcement | null>(null)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -94,7 +96,12 @@ export function LeadersAnnouncementsPage() {
                     <button type="button" className="button button--small" onClick={() => { setEditing(item); setTitle(item.title); setText(item.text) }}>
                       <Pencil size={14} aria-hidden="true" /> Edit
                     </button>
-                    <button type="button" className="button button--danger button--small" onClick={() => void remove(item.id)} disabled={busy}>
+                    <button
+                      type="button"
+                      className="button button--danger button--small"
+                      onClick={() => setConfirmRemove(item)}
+                      disabled={busy}
+                    >
                       <Trash2 size={14} aria-hidden="true" /> Remove
                     </button>
                   </div>
@@ -103,6 +110,21 @@ export function LeadersAnnouncementsPage() {
             </div>
           </Section>
         </div>
+
+        <ConfirmDialog
+          open={confirmRemove !== null}
+          title={confirmRemove ? `Remove announcement “${confirmRemove.title}”?` : ''}
+          message="This removes the announcement from Pulse."
+          confirmLabel="Remove"
+          tone="danger"
+          busy={busy}
+          onConfirm={() => {
+            if (!confirmRemove) return
+            const target = confirmRemove
+            void remove(target.id).finally(() => setConfirmRemove(null))
+          }}
+          onCancel={() => setConfirmRemove(null)}
+        />
       </AppLayout>
     </RequireLevel>
   )
