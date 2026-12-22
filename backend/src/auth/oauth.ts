@@ -7,6 +7,9 @@ const TEN_MINUTES = 10 * 60 * 1000
 const DISCORD_AUTHORIZE = 'https://discord.com/oauth2/authorize'
 const DISCORD_TOKEN = 'https://discord.com/api/oauth2/token'
 const DISCORD_ME = 'https://discord.com/api/users/@me'
+const GOOGLE_AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth'
+const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token'
+const GOOGLE_USERINFO = 'https://openidconnect.googleapis.com/v1/userinfo'
 // BAND's Open API documents no scope, no PKCE and no state echo (DEVIATIONS
 // D-20): the login attempt cookie is the binding, and a state is still sent so
 // any future support is verified at once.
@@ -14,7 +17,7 @@ const BAND_AUTHORIZE = 'https://auth.band.us/oauth2/authorize'
 const BAND_TOKEN = 'https://auth.band.us/oauth2/token'
 const BAND_PROFILE = 'https://openapi.band.us/v2/profile'
 
-export type Provider = 'discord' | 'band'
+export type Provider = 'discord' | 'google' | 'band'
 export type Client = { clientId: string; clientSecret: string }
 
 export type Profile = {
@@ -76,8 +79,8 @@ export async function startAttempt(
   const state = randomBytes(32).toString('base64url')
   const verifier = randomBytes(32).toString('base64url')
   const nonce = null
-  const challenge =
-    options.provider === 'discord' ? base64url(createHash('sha256').update(verifier).digest()) : null
+  const usesPkce = options.provider === 'discord' || options.provider === 'google'
+  const challenge = usesPkce ? base64url(createHash('sha256').update(verifier).digest()) : null
   const now = options.now ?? new Date()
   const redirectUri = `${options.publicUrl}/api/auth/${options.provider}/callback`
 
@@ -97,7 +100,13 @@ export async function startAttempt(
     ],
   )
 
-  const url = new URL(options.provider === 'discord' ? DISCORD_AUTHORIZE : BAND_AUTHORIZE)
+  const authorizeBase =
+    options.provider === 'discord'
+      ? DISCORD_AUTHORIZE
+      : options.provider === 'google'
+        ? GOOGLE_AUTHORIZE
+        : BAND_AUTHORIZE
+  const url = new URL(authorizeBase)
   url.searchParams.set('client_id', options.client.clientId)
   url.searchParams.set('redirect_uri', redirectUri)
   url.searchParams.set('response_type', 'code')
@@ -105,6 +114,10 @@ export async function startAttempt(
 
   if (options.provider === 'discord') {
     url.searchParams.set('scope', 'identify')
+    url.searchParams.set('code_challenge', challenge ?? '')
+    url.searchParams.set('code_challenge_method', 'S256')
+  } else if (options.provider === 'google') {
+    url.searchParams.set('scope', 'openid profile')
     url.searchParams.set('code_challenge', challenge ?? '')
     url.searchParams.set('code_challenge_method', 'S256')
   }
@@ -254,6 +267,54 @@ async function bandProfile(
   return { providerUserId: userKey, name: name.slice(0, 60), pictureUrl, discordTwoFactor: false }
 }
 
+async function googleProfile(
+  client: Client,
+  code: string,
+  verifier: string,
+  redirectUri: string,
+  fetchImpl: FetchLike,
+): Promise<Profile> {
+  const tokenResponse = await formPost(
+    GOOGLE_TOKEN,
+    new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: redirectUri,
+      client_id: client.clientId,
+      client_secret: client.clientSecret,
+      code_verifier: verifier,
+    }),
+    fetchImpl,
+  ).catch(() => null)
+
+  if (!tokenResponse?.ok) throw new Error('google token exchange failed')
+
+  const token = (await tokenResponse.json().catch(() => null)) as { access_token?: unknown } | null
+  if (!token || typeof token.access_token !== 'string') throw new Error('google token missing')
+
+  const userResponse = await fetchImpl(GOOGLE_USERINFO, {
+    headers: { Authorization: `Bearer ${token.access_token}`, Accept: 'application/json' },
+  }).catch(() => null)
+
+  if (!userResponse?.ok) throw new Error('google profile failed')
+
+  const user = (await userResponse.json().catch(() => null)) as Record<string, unknown> | null
+  if (!user || typeof user.sub !== 'string' || !user.sub) throw new Error('google profile malformed')
+
+  const rawName = user.name
+  const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : 'Google member'
+  const rawPicture = user.picture
+  const pictureUrl =
+    typeof rawPicture === 'string' && rawPicture.startsWith('https://') ? rawPicture.slice(0, 500) : null
+
+  return {
+    providerUserId: user.sub,
+    name: name.slice(0, 60),
+    pictureUrl,
+    discordTwoFactor: false,
+  }
+}
+
 export async function finishAttempt(
   options: {
     provider: Provider
@@ -269,6 +330,10 @@ export async function finishAttempt(
 
   if (options.provider === 'discord') {
     return discordProfile(options.client, options.code, options.attempt.pkce_verifier, redirectUri, options.fetchImpl ?? fetch)
+  }
+
+  if (options.provider === 'google') {
+    return googleProfile(options.client, options.code, options.attempt.pkce_verifier, redirectUri, options.fetchImpl ?? fetch)
   }
 
   return bandProfile(options.client, options.code, redirectUri, options.fetchImpl ?? fetch)

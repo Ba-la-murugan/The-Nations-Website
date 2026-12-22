@@ -20,12 +20,17 @@ import {
 import type { Services } from '../services.ts'
 
 function providerOf(value: string | undefined): Provider {
-  if (value === 'discord' || value === 'band') return value
+  if (value === 'discord' || value === 'google' || value === 'band') return value
   throw new HttpError(404, 'Not found.')
 }
 
 function clientFor(services: Services, provider: Provider) {
-  const client = provider === 'discord' ? services.config.discord : services.config.band
+  const client =
+    provider === 'discord'
+      ? services.config.discord
+      : provider === 'google'
+        ? services.config.google
+        : services.config.band
   if (!client) throw new HttpError(503, 'That login is not set up yet.', 'login-unavailable')
   return client
 }
@@ -73,9 +78,9 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     const state = c.req.query('state')
     const now = services.now()
 
-    // Discord echoes state; BAND's documented redirect carries only the code, so
-    // there the HttpOnly attempt cookie is the only binding (DEVIATIONS D-11).
-    if (!id || !code || (provider === 'discord' && !state)) {
+    // Discord and Google echo state; BAND's documented redirect carries only the code,
+    // so there the HttpOnly attempt cookie is the only binding (DEVIATIONS D-11).
+    if (!id || !code || ((provider === 'discord' || provider === 'google') && !state)) {
       return c.redirect('/login?error=1')
     }
 
