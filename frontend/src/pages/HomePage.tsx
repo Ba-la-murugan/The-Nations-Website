@@ -15,11 +15,11 @@ const HIGHLIGHTS = [
   },
   {
     title: 'Monthly CWL spots',
-    text: 'We set up league clans each month so players at every Town Hall level get real war days and solid medals.',
+    text: 'We spin up CWL in separate throwaway clans each month for everyone, so you can play CWL and still stay in 50v50 FWA wars at the same time.',
   },
   {
     title: 'One BAND for everything',
-    text: 'War calls, CWL sign-ups, and weekend raid plans all stay in one shared group.',
+    text: 'All six clans hang out in one shared BAND group, making it easy to reach leaders, catch updates, and stay connected with the whole family.',
   },
 ] as const
 
@@ -33,6 +33,10 @@ export function HomePage() {
   const memberCount = overview.data?.members
   const live = overview.data?.live === true
   const memberText = overview.loading || memberCount === undefined ? '…' : memberCount.toLocaleString('en-US')
+  const openSpotsText =
+    overview.loading || memberCount === undefined
+      ? '…'
+      : Math.max(0, clanCount * 50 - memberCount).toLocaleString('en-US')
 
   return (
     <div className="landing theme-dark">
@@ -40,13 +44,13 @@ export function HomePage() {
         <section className="landing-hero">
           <h1 className="landing-hero__title">The Nations</h1>
           <p className="landing-hero__text">
-            {clanCount} home clans under one roof. We run 50v50 farm wars, monthly CWL, and
-            coordinate everything in BAND.
+            {clanCount} active clans, one organized family. Back-to-back 50v50 farm wars, monthly
+            CWL, and everything coordinated in BAND.
           </p>
           <div className="landing-hero__actions">
             <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
               <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
-              Join our BAND
+              Join The Nations
             </a>
             <Link className="button landing-btn-secondary" to={viewer?.loggedIn ? '/app' : '/login'}>
               <LogIn size={16} aria-hidden="true" />
@@ -73,8 +77,8 @@ export function HomePage() {
               <div className="landing-overview__label">Total members</div>
             </div>
             <div className="landing-overview__item">
-              <div className="landing-overview__value">50v50</div>
-              <div className="landing-overview__label">FWA wars &amp; monthly CWL</div>
+              <div className="landing-overview__value">{openSpotsText}</div>
+              <div className="landing-overview__label">Open spots right now</div>
             </div>
           </section>
 
@@ -128,7 +132,7 @@ export function HomePage() {
 
           <section className="landing-section" aria-labelledby="how-we-play-heading">
             <div className="landing-section__head">
-              <h2 id="how-we-play-heading">Wars, loot, and your people</h2>
+              <h2 id="how-we-play-heading">What you get here</h2>
             </div>
             <div className="landing-panel landing-pillars">
               {HIGHLIGHTS.map((item) => (

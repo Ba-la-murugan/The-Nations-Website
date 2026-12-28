@@ -106,14 +106,15 @@ export function PulsePage() {
       <Section title="What gets posted here">
         <div className="card">
           <p className="card-text">
-            Leaders post monthly CWL sign-up windows, war sync changes, Clan Games targets, and
-            family-wide updates on The Pulse. Logged-in members also get a notification in their
-            dashboard whenever a new announcement goes up.
+            Leaders share family-wide updates, important announcements, and general news across all
+            six clans right here on The Pulse. It is the quickest way to stay in the loop without
+            scrolling through chat history. Logged-in members also get a notification in their
+            dashboard whenever a new post goes up.
           </p>
           <div className="row" style={{ marginTop: 'var(--space-4)' }}>
             <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
               <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
-              Open BAND
+              Join The Nations
             </a>
             <Link className="button" to="/rules">
               Read the rules

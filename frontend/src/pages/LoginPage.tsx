@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Fingerprint } from 'lucide-react'
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { BAND_URL } from '../components/Shell'
-import { PageHeader } from '../components/ui'
 import { api, ApiFailure } from '../lib/api'
 import { useSession } from '../lib/session'
 
@@ -90,80 +89,109 @@ export function LoginPage() {
   }
 
   return (
-    <div className="page">
-      <PageHeader
-        title={link ? 'Log in to link a login' : 'Log in'}
-        lede={
-          link
-            ? 'Linking a second login needs a fresh login. Choose the provider you want to add.'
-            : 'The site uses Google, BAND, or Discord. It never asks for a password, and it never sees one.'
-        }
-      />
-
-      <div style={{ maxWidth: '34rem' }}>
-      {failed || passkeyError ? (
-        <div className="state state--error" role="alert" style={{ marginBottom: 'var(--space-6)' }}>
-          <AlertTriangle size={24} aria-hidden="true" style={{ color: 'var(--color-red-text)' }} />
-          <p>
-            {passkeyError
-              ? passkeyError
-              : reason === 'recent-login'
-                ? 'Log in again to do this.'
-                : 'Log in did not work. Try again.'}
+    <div className="login-split-v2">
+      <aside className="login-split-v2__aside">
+        <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>The Nations</div>
+        <div>
+          <h2 style={{ fontSize: '1.65rem', lineHeight: 1.28, marginBottom: '12px', maxWidth: '22ch' }}>
+            Passwordless login backed by your in-game rank
+          </h2>
+          <p style={{ color: 'var(--color-muted)', maxWidth: '44ch', fontSize: '0.95rem' }}>
+            Sign in with Google, BAND, Discord, or a device passkey. Link your Clash of Clans tag
+            once to unlock the CWL board, base links, and Help Desk.
           </p>
         </div>
-      ) : null}
+        <p className="hint" style={{ margin: 0 }}>
+          No passwords stored. One HttpOnly session cookie, with one-click sign out from all
+          devices.
+        </p>
+      </aside>
 
-      <div className="stack">
-        <a className="button" href={providerHref('google', returnPath, link)} style={{ minHeight: '3rem' }}>
-          <GoogleMark />
-          Log in with Google
-        </a>
-        <a className="button button--band" href={providerHref('band', returnPath, link)} style={{ minHeight: '3rem' }}>
-          <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
-          Log in with BAND
-        </a>
-        <a className="button button--discord" href={providerHref('discord', returnPath, link)} style={{ minHeight: '3rem' }}>
-          <DiscordMark />
-          Log in with Discord
-        </a>
-        {!link && supportsPasskeys ? (
-          <button
-            type="button"
-            className="button"
-            style={{ minHeight: '3rem' }}
-            onClick={() => void loginWithPasskey()}
-            disabled={passkeyBusy}
+      <section className="login-split-v2__main">
+        <div className="login-split-v2__card">
+          <h1 style={{ fontSize: '1.5rem', lineHeight: 1.25, marginBottom: '6px' }}>
+            {link ? 'Log in to link a login' : 'Log in'}
+          </h1>
+          <p className="hint" style={{ marginBottom: '20px' }}>
+            {link
+              ? 'Linking a second login needs a fresh sign-in. Choose the provider you want to add.'
+              : 'Choose a provider or use a saved passkey.'}
+          </p>
+
+          {failed || passkeyError ? (
+            <div className="state state--error" role="alert" style={{ marginBottom: '16px', padding: '12px 14px' }}>
+              <AlertTriangle size={20} aria-hidden="true" style={{ color: 'var(--color-red-text)', flexShrink: 0 }} />
+              <p style={{ margin: 0, fontSize: '0.85rem' }}>
+                {passkeyError
+                  ? passkeyError
+                  : reason === 'recent-login'
+                    ? 'Log in again to do this.'
+                    : reason === 'linked'
+                      ? 'That login is already linked to another account. Sign in to that account instead, or delete the extra account first.'
+                      : 'Log in did not work. Try again.'}
+              </p>
+            </div>
+          ) : null}
+
+          <div className="stack" style={{ gap: '10px' }}>
+            <a className="button" href={providerHref('google', returnPath, link)} style={{ minHeight: '2.75rem', width: '100%' }}>
+              <GoogleMark />
+              Log in with Google
+            </a>
+            <a className="button button--band" href={providerHref('band', returnPath, link)} style={{ minHeight: '2.75rem', width: '100%' }}>
+              <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
+              Log in with BAND
+            </a>
+            <a className="button button--discord" href={providerHref('discord', returnPath, link)} style={{ minHeight: '2.75rem', width: '100%' }}>
+              <DiscordMark />
+              Log in with Discord
+            </a>
+            {!link && supportsPasskeys ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '4px 0', fontSize: '0.78rem', color: 'var(--color-muted)' }}>
+                  <span style={{ flex: 1, height: '1px', background: 'var(--color-border)' }} />
+                  or
+                  <span style={{ flex: 1, height: '1px', background: 'var(--color-border)' }} />
+                </div>
+                <button
+                  type="button"
+                  className="button"
+                  style={{ minHeight: '2.75rem', width: '100%' }}
+                  onClick={() => void loginWithPasskey()}
+                  disabled={passkeyBusy}
+                >
+                  <Fingerprint size={18} aria-hidden="true" />
+                  {passkeyBusy ? 'Waiting for passkey…' : 'Log in with a passkey'}
+                </button>
+              </>
+            ) : null}
+          </div>
+
+          <p className="hint" style={{ marginTop: '16px' }}>
+            New to The Nations?{' '}
+            <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
+              Join The Nations
+            </a>{' '}
+            on BAND first, then sign in here.
+          </p>
+
+          <div
+            style={{
+              marginTop: '18px',
+              paddingTop: '14px',
+              borderTop: '1px solid var(--color-border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '0.82rem',
+            }}
           >
-            <Fingerprint size={18} aria-hidden="true" />
-            {passkeyBusy ? 'Waiting for passkey…' : 'Log in with a passkey'}
-          </button>
-        ) : null}
-        <p className="hint">
-          New to The Nations?{' '}
-          <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
-            Join the BAND community
-          </a>{' '}
-          first, then sign in here.
-        </p>
-      </div>
-
-      <div className="card" style={{ marginTop: 'var(--space-8)' }}>
-        <h3 className="card-title">How login works</h3>
-        <p className="card-text">
-          We only receive your public display name, profile picture, and account ID from Google,
-          BAND, or Discord. No email address or password is ever requested or stored.
-        </p>
-        <ul style={{ marginTop: 'var(--space-3)', marginBottom: 0 }}>
-          <li className="card-text">No passwords: sign-in is handled directly by Google, BAND, Discord, or a device passkey you add in Profile.</li>
-          <li className="card-text">One secure session cookie keeps you signed in, and you can log out from all devices at once.</li>
-          <li className="card-text">You can unlink accounts or delete your profile at any time from your settings.</li>
-        </ul>
-        <p className="hint" style={{ marginTop: 'var(--space-3)' }}>
-          See the <a href="/privacy">privacy page</a> for the complete list of what the site stores.
-        </p>
-      </div>
-      </div>
+            <Link to="/">← Back to public site</Link>
+            <Link to="/privacy" style={{ color: 'var(--color-muted)' }}>
+              Privacy
+            </Link>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }
