@@ -10,7 +10,7 @@ import { SupercellNotice } from './ui'
 
 const NAV = [
   { to: '/clans', label: 'Clans' },
-  { to: '/pulse', label: 'Pulse' },
+  { to: '/updates', label: 'Updates' },
   { to: '/rules', label: 'Rules' },
   { to: '/about', label: 'About' },
 ]
@@ -301,7 +301,7 @@ export function Footer() {
             <li><Link to="/clans">Home Clans</Link></li>
             <li><Link to="/about">About Us</Link></li>
             <li><Link to="/fwa">Farm War Alliance</Link></li>
-            <li><Link to="/pulse">The Pulse</Link></li>
+            <li><Link to="/updates">Updates</Link></li>
           </ul>
         </div>
 

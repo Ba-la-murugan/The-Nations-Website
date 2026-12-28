@@ -52,7 +52,8 @@ export function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/clans" element={<ClansPage />} />
-        <Route path="/pulse" element={<PulsePage />} />
+        <Route path="/updates" element={<PulsePage />} />
+        <Route path="/pulse" element={<Navigate to="/updates" replace />} />
         <Route path="/code" element={<CodePage />} />
         <Route path="/fwa" element={<FwaPage />} />
         <Route path="/rules" element={<DocsHomePage />} />

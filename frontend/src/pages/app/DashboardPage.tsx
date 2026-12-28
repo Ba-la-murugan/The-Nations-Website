@@ -161,14 +161,14 @@ function DashboardContent() {
         <section className="section">
           <div className="section-head">
             <div>
-              <h2>Latest from The Pulse</h2>
+              <h2>Latest Updates</h2>
               <p className="hint" style={{ marginTop: '2px' }}>Times shown in your local timezone.</p>
             </div>
-            <Link to="/pulse" className="button button--small">All news</Link>
+            <Link to="/updates" className="button button--small">All updates</Link>
           </div>
 
-          {pulse.loading && !pulse.data ? <LoadingBlock label="Loading news" rows={2} /> : null}
-          {pulse.data && pulse.data.items.length === 0 ? <EmptyState title="No news yet." /> : null}
+          {pulse.loading && !pulse.data ? <LoadingBlock label="Loading updates" rows={2} /> : null}
+          {pulse.data && pulse.data.items.length === 0 ? <EmptyState title="No updates yet." /> : null}
           {pulse.data && pulse.data.items.length > 0 ? (
             <div className="hairline-list">
               {pulse.data.items.slice(0, 3).map((item) => (

@@ -61,7 +61,7 @@ export function LeadersAnnouncementsPage() {
         <div className="page">
           <PageHeader
             title="Announcements"
-            lede="Publish family-wide updates to The Pulse. HTTPS links open in a new tab."
+            lede="Publish family-wide announcements to Updates. HTTPS links open in a new tab."
           />
 
           <form className="workspace-panel stack" onSubmit={submit} style={{ marginBottom: '24px' }}>
@@ -81,7 +81,7 @@ export function LeadersAnnouncementsPage() {
             <div className="row" style={{ justifyContent: 'flex-end', gap: '8px' }}>
               {editing ? <button type="button" className="button button--small" onClick={() => { setEditing(null); setTitle(''); setText('') }}>Cancel</button> : null}
               <button type="submit" className="button button--primary button--small" disabled={busy || title.trim().length === 0 || text.trim().length === 0}>
-                {editing ? 'Save changes' : 'Publish to Pulse'}
+                {editing ? 'Save changes' : 'Publish to Updates'}
               </button>
             </div>
           </form>
@@ -124,7 +124,7 @@ export function LeadersAnnouncementsPage() {
         <ConfirmDialog
           open={confirmRemove !== null}
           title={confirmRemove ? `Remove announcement “${confirmRemove.title}”?` : ''}
-          message="This removes the announcement from Pulse."
+          message="This removes the announcement from Updates."
           confirmLabel="Remove"
           tone="danger"
           busy={busy}

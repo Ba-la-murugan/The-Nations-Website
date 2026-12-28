@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Megaphone } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { BAND_URL } from '../components/Shell'
-import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill, Section } from '../components/ui'
-import { formatDateTime } from '../lib/format'
+import { ErrorState, LoadingBlock } from '../components/ui'
+import { formatDate, formatTime } from '../lib/format'
 import { useApi } from '../lib/useApi'
 import type { PulsePage as PulsePayload } from '../lib/types'
 
@@ -16,8 +15,9 @@ const IS_URL = /^https:\/\/[^\s<>"']+$/
 export function linkifyText(text: string): ReactNode[] {
   const nodes: ReactNode[] = []
   let index = 0
+  const lines = text.split(/\r?\n/)
 
-  for (const line of text.split(/\r?\n/)) {
+  lines.forEach((line, lineIdx) => {
     const parts = line.split(URL_PATTERN)
 
     nodes.push(
@@ -38,8 +38,10 @@ export function linkifyText(text: string): ReactNode[] {
         )}
       </span>,
     )
-    nodes.push(<br key={`br-${index++}`} />)
-  }
+    if (lineIdx < lines.length - 1) {
+      nodes.push(<br key={`br-${index++}`} />)
+    }
+  })
 
   return nodes
 }
@@ -49,40 +51,53 @@ export function PulsePage() {
   const { data, error, loading, reload } = useApi<PulsePayload>(`/api/public/pulse?page=${page}`, [page])
 
   return (
-    <div className="page">
-      <PageHeader
-        title="The Pulse"
-        lede="Announcements from the leaders, newest first."
-      />
+    <div className="updates-page">
+      <header className="updates-header">
+        <div>
+          <h1>Updates</h1>
+          <p>Family announcements, CWL reminders, and clan news from leadership.</p>
+        </div>
+        <span className="updates-badge">Local timezone</span>
+      </header>
 
-      {loading && !data ? <LoadingBlock label="Loading announcements" rows={2} /> : null}
+      {loading && !data ? <LoadingBlock label="Loading updates" rows={3} /> : null}
 
       {error && !data ? <ErrorState error={error} onRetry={reload} /> : null}
 
-      {data && data.items.length === 0 ? <EmptyState title="No news yet." /> : null}
+      {data && data.items.length === 0 ? (
+        <div className="updates-empty">
+          <div className="updates-empty__title">No updates posted yet</div>
+          <div className="updates-empty__sub">
+            Leader announcements and schedule reminders will appear here as soon as they are published.
+          </div>
+        </div>
+      ) : null}
 
       {data && data.items.length > 0 ? (
-        <div className="stack" style={{ gap: 'var(--space-4)' }}>
-          {data.items.map((item) => (
-            <article key={item.id} className="card">
-              <div className="row row--between" style={{ alignItems: 'baseline' }}>
-                <h3 className="card-title" style={{ margin: 0 }}>{item.title}</h3>
-                <Pill tone="muted">
-                  <Megaphone size={12} aria-hidden="true" />
-                  {formatDateTime(item.createdAt)}
-                </Pill>
+        <div className="updates-timeline">
+          {data.items.map((item, idx) => (
+            <article key={item.id} className="updates-timeline__item">
+              <div className="updates-date">
+                {page === 1 && idx === 0 ? (
+                  <span className="updates-badge updates-badge--accent">Latest</span>
+                ) : null}
+                <span className="updates-date__day">{formatDate(item.createdAt)}</span>
+                <span className="updates-date__time">
+                  {formatTime(item.createdAt)}
+                  {item.editedAt ? ' · Edited' : ''}
+                </span>
               </div>
-              <div className="card-text" style={{ marginTop: 'var(--space-3)' }}>
-                {linkifyText(item.text)}
+              <div>
+                <h2 className="updates-post__title">{item.title}</h2>
+                <div className="updates-post__body">{linkifyText(item.text)}</div>
               </div>
-              {item.editedAt ? <p className="hint" style={{ marginTop: 'var(--space-2)' }}>edited</p> : null}
             </article>
           ))}
         </div>
       ) : null}
 
       {data && (page > 1 || data.hasMore) ? (
-        <div className="row row--between" style={{ marginTop: 'var(--space-6)' }}>
+        <div className="updates-pager">
           <button
             type="button"
             className="button button--small"
@@ -91,7 +106,7 @@ export function PulsePage() {
           >
             Newer
           </button>
-          <span className="hint">Page {page}</span>
+          <span>Page {page}</span>
           <button
             type="button"
             className="button button--small"
@@ -103,25 +118,28 @@ export function PulsePage() {
         </div>
       ) : null}
 
-      <Section title="What gets posted here">
-        <div className="card">
-          <p className="card-text">
-            Leaders share family-wide updates, important announcements, and general news across all
-            six clans right here on The Pulse. It is the quickest way to stay in the loop without
-            scrolling through chat history. Logged-in members also get a notification in their
-            dashboard whenever a new post goes up.
-          </p>
-          <div className="row" style={{ marginTop: 'var(--space-4)' }}>
-            <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
-              <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
-              Join The Nations
-            </a>
-            <Link className="button" to="/rules">
-              Read the rules
-            </Link>
+      <section className="updates-info-strip" aria-label="Stay in the loop">
+        <div className="updates-info-strip__text">
+          <div className="updates-info-strip__title">Never miss an announcement</div>
+          <div className="updates-info-strip__sub">
+            Logged-in members get a dashboard alert whenever a new update is posted.
           </div>
         </div>
-      </Section>
+        <div className="updates-info-strip__actions">
+          <a
+            className="button button--band button--small"
+            href={BAND_URL}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
+            Join The Nations
+          </a>
+          <Link className="button button--small" to="/rules">
+            Read the rules
+          </Link>
+        </div>
+      </section>
     </div>
   )
 }

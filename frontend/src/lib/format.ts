@@ -45,6 +45,17 @@ export function formatDate(iso: string | null | undefined): string {
   }).format(date)
 }
 
+export function formatTime(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+
+  return new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
 export function timeAgo(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return 'unknown'
 
