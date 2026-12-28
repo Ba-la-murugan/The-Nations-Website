@@ -4,7 +4,6 @@ import { AlertTriangle, Inbox, Loader2 } from 'lucide-react'
 import type { ApiFailure } from '../lib/api'
 
 export function PageHeader({
-  eyebrow,
   title,
   lede,
   action,
@@ -17,12 +16,18 @@ export function PageHeader({
   children?: ReactNode
 }) {
   return (
-    <header className="stack" style={{ marginBottom: 'var(--space-8)' }}>
+    <header
+      className="stack"
+      style={{
+        paddingBottom: 'var(--space-5)',
+        borderBottom: '1px solid var(--color-border)',
+        marginBottom: 'var(--space-6)',
+      }}
+    >
       <div className="section-head" style={{ marginBottom: 0 }}>
-        <div className="stack">
-          {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
-          <h1>{title}</h1>
-          {lede ? <p className="lede">{lede}</p> : null}
+        <div className="stack" style={{ gap: 'var(--space-1)' }}>
+          <h1 style={{ fontSize: '1.5rem', lineHeight: 1.25 }}>{title}</h1>
+          {lede ? <p className="lede" style={{ fontSize: '0.9rem' }}>{lede}</p> : null}
         </div>
         {action}
       </div>

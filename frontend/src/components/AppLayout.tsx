@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import {
   BarChart3,
-  ChevronDown,
-  ChevronUp,
   Bell,
   BookOpen,
   ClipboardList,
@@ -12,6 +10,7 @@ import {
   Hammer,
   LifeBuoy,
   Megaphone,
+  PanelLeft,
   Scale,
   Settings2,
   Shield,
@@ -35,9 +34,9 @@ type Item = {
   label: string
   icon: typeof Gauge
   needs?: number
-  members?: boolean
   cwlTeam?: boolean
   external?: string
+  badgeKey?: 'unread'
 }
 
 const GROUPS: Array<{ title: string; items: Item[] }> = [
@@ -47,19 +46,19 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
       { to: '/app', label: 'Dashboard', icon: Gauge },
       { to: '/app/profile', label: 'Profile', icon: Settings2 },
       { to: '/app/upgrades', label: 'Upgrades', icon: Hammer },
-      { to: '/app/notifications', label: 'Notifications', icon: Bell },
+      { to: '/app/notifications', label: 'Notifications', icon: Bell, badgeKey: 'unread' },
       { to: '/app/help', label: 'Help Desk', icon: LifeBuoy },
     ],
   },
   {
-    title: 'CWL',
+    title: 'CWL & Bases',
     items: [
-      { to: '/cwl', label: 'CWL board', icon: ClipboardList, needs: 1, members: true },
-      { to: '/cwl/which-clan', label: 'Which clan?', icon: Swords, needs: 1, members: true },
-      { to: '/bases', label: 'Base links', icon: BookOpen, needs: 1, members: true },
-      { to: '/app/cwl-team/bot', label: 'Bot page', icon: Settings2, cwlTeam: true },
+      { to: '/cwl', label: 'CWL board', icon: ClipboardList, needs: 1 },
+      { to: '/cwl/which-clan', label: 'Which clan?', icon: Swords, needs: 1 },
+      { to: '/bases', label: 'Base links', icon: BookOpen, needs: 1 },
+      { to: '/app/cwl-team/bot', label: 'Bot settings', icon: Settings2, cwlTeam: true },
       { to: '/app/cwl-team/which-clan', label: 'CWL rule', icon: Swords, cwlTeam: true },
-      { to: '/app/cwl-team/results', label: 'Results', icon: BarChart3, cwlTeam: true },
+      { to: '/app/cwl-team/results', label: 'CWL results', icon: BarChart3, cwlTeam: true },
       { label: 'War weights', icon: Scale, cwlTeam: true, external: '/api/cwl-team/weights-link' },
     ],
   },
@@ -84,88 +83,140 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
       { to: '/app/admin/roles', label: 'Roles', icon: Shield, needs: 4 },
       { to: '/app/admin/help', label: 'Help posts', icon: LifeBuoy, needs: 4 },
       { to: '/app/admin/record', label: 'Change record', icon: ClipboardList, needs: 4 },
-      { to: '/app/admin/health', label: 'Health', icon: Gauge, needs: 4 },
+      { to: '/app/admin/health', label: 'System health', icon: Gauge, needs: 4 },
     ],
   },
 ]
 
-function ExternalItem({ item }: { item: Item }) {
+function ExternalItem({ item, collapsed }: { item: Item; collapsed: boolean }) {
   const { data } = useApi<{ url: string | null }>(item.external ?? null)
   if (!data?.url) return null
   const Icon = item.icon
 
   return (
-    <a className="app-sidebar__link" href={data.url} rel="noopener noreferrer" target="_blank">
-      <Icon size={16} aria-hidden="true" />
-      {item.label}
+    <a
+      className="workspace-nav-link"
+      href={data.url}
+      rel="noopener noreferrer"
+      target="_blank"
+      title={item.label}
+    >
+      <Icon size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+      {!collapsed ? <span>{item.label}</span> : null}
     </a>
   )
 }
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { viewer } = useSession()
-  const [navOpen, setNavOpen] = useState(false)
+  const { pathname } = useLocation()
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
 
-  useEffect(() => {
-    const query = window.matchMedia('(min-width: 901px)')
-    const apply = () => setNavOpen(query.matches)
-    apply()
-    query.addEventListener('change', apply)
-    return () => query.removeEventListener('change', apply)
-  }, [])
   const rank = LEVEL_RANK[viewer?.level ?? 'guest'] ?? 0
   const cwlTeam = viewer?.cwlTeam || viewer?.role === 'admin' || viewer?.role === 'owner'
+  const unread = viewer?.unreadNotifications ?? 0
+
+  const visibleGroups = GROUPS.map((group) => ({
+    title: group.title,
+    items: group.items.filter((item) => {
+      if (item.cwlTeam) return cwlTeam
+      if (item.needs && rank < item.needs) return false
+      return true
+    }),
+  })).filter((group) => group.items.length > 0)
+
+  const currentLabel =
+    GROUPS.flatMap((g) => g.items).find((i) => i.to && pathname === i.to)?.label ?? 'Workspace'
+
+  const renderGroups = (isCollapsed: boolean) =>
+    visibleGroups.map((group) => (
+      <div key={group.title}>
+        {!isCollapsed ? <div className="workspace-group-title">{group.title}</div> : null}
+        <ul className="workspace-nav-list">
+          {group.items.map((item) => (
+            <li key={item.label}>
+              {item.external ? (
+                <ExternalItem item={item} collapsed={isCollapsed} />
+              ) : (
+                <NavLink
+                  to={item.to ?? '/app'}
+                  end={item.to === '/app' || item.to === '/app/help'}
+                  className="workspace-nav-link"
+                  title={item.label}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <item.icon size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+                  {!isCollapsed ? <span>{item.label}</span> : null}
+                  {!isCollapsed && item.badgeKey === 'unread' && unread > 0 ? (
+                    <span
+                      style={{
+                        marginLeft: 'auto',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        color: 'var(--color-accent-strong)',
+                      }}
+                    >
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  ) : null}
+                </NavLink>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))
 
   return (
-    <div className="app-layout">
-      <aside className="app-sidebar" aria-label="Your pages">
+    <>
+      <div className="workspace-mobile-bar">
+        <span>{currentLabel}</span>
         <button
           type="button"
-          className="app-sidebar__toggle"
-          onClick={() => setNavOpen((value) => !value)}
-          aria-expanded={navOpen}
-          aria-controls="app-sidebar-body"
+          className="button button--small"
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen((value) => !value)}
         >
-          Your pages
-          {navOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          {mobileOpen ? 'Close menu' : 'Menu'}
         </button>
-        <div id="app-sidebar-body" className={`app-sidebar__body${navOpen ? ' is-open' : ''}`}>
-        {GROUPS.map((group) => {
-          const items = group.items.filter((item) => {
-            if (item.cwlTeam) return cwlTeam
-            if (item.needs && rank < item.needs) return false
-            return true
-          })
-          if (items.length === 0) return null
+      </div>
+      {mobileOpen ? <div className="workspace-mobile-drawer">{renderGroups(false)}</div> : null}
 
-          return (
-            <div key={group.title} className="app-sidebar__group">
-              <div className="app-sidebar__title">{group.title}</div>
-              <ul>
-                {items.map((item) => (
-                  <li key={item.label}>
-                    {item.external ? (
-                      <ExternalItem item={item} />
-                    ) : (
-                      <NavLink
-                        to={item.to ?? '/app'}
-                        end={item.to === '/app' || item.to === '/app/help'}
-                        className="app-sidebar__link"
-                      >
-                        <item.icon size={16} aria-hidden="true" />
-                        {item.label}
-                        {item.members ? <span className="status-text">Members</span> : null}
-                      </NavLink>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )
-        })}
-        </div>
-      </aside>
-      <div className="app-main">{children}</div>
-    </div>
+      <div className={`workspace-frame${collapsed ? ' is-collapsed' : ''}`}>
+        <aside
+          className={`workspace-sidebar${collapsed ? ' is-collapsed' : ''}`}
+          aria-label="Workspace navigation"
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: collapsed ? 'center' : 'space-between',
+              padding: collapsed ? 0 : '0 6px',
+            }}
+          >
+            {!collapsed ? (
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-muted)' }}>
+                Workspace
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="icon-button"
+              style={{ width: '28px', height: '28px' }}
+              onClick={() => setCollapsed((value) => !value)}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              <PanelLeft size={15} aria-hidden="true" />
+            </button>
+          </div>
+          {renderGroups(collapsed)}
+        </aside>
+
+        <div className="workspace-main">{children}</div>
+      </div>
+    </>
   )
 }

@@ -11,8 +11,8 @@ import { SupercellNotice } from './ui'
 const NAV = [
   { to: '/clans', label: 'Clans' },
   { to: '/pulse', label: 'Pulse' },
-  { to: '/cwl', label: 'CWL' },
   { to: '/rules', label: 'Rules' },
+  { to: '/about', label: 'About' },
 ]
 
 export const BAND_URL = 'https://band.us/n/a7a8b3E6ico8g'
@@ -47,6 +47,27 @@ function ThemeToggle() {
   )
 }
 
+function isWorkspacePath(pathname: string): boolean {
+  return (
+    pathname === '/app' ||
+    pathname.startsWith('/app/') ||
+    pathname === '/cwl' ||
+    pathname.startsWith('/cwl/') ||
+    pathname === '/bases'
+  )
+}
+
+function userInitials(name: string | null | undefined): string {
+  const clean = (name ?? '').trim()
+  if (!clean) return 'CL'
+  const parts = clean.split(/\s+/).filter(Boolean)
+  if (parts.length === 1) return clean.slice(0, 2).toUpperCase()
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
 export function Header() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -54,6 +75,7 @@ export function Header() {
   const [open, setOpen] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const inWorkspace = isWorkspacePath(pathname)
 
   async function logout() {
     if (loggingOut) return
@@ -86,51 +108,73 @@ export function Header() {
 
   return (
     <>
-      <header className="top-bar">
+      <header className={`top-bar${inWorkspace ? ' top-bar--workspace' : ''}`}>
         <div className="top-bar__inner">
-          <Link to="/" className="brand" aria-label="The Nations, home">
-            <span className="brand__mark">
-              <BrandMark />
-            </span>
-            The Nations
-          </Link>
+          <div className="top-bar__left">
+            <Link to="/" className="brand" aria-label="The Nations, home">
+              <span className="brand__mark">
+                <BrandMark />
+              </span>
+              The Nations
+            </Link>
 
-          <nav className="nav" aria-label="Main">
-            {NAV.map((item) => (
-              <NavLink key={item.to} to={item.to} className="nav__link">
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
+            <nav className="nav" aria-label="Main">
+              {NAV.map((item) => (
+                <NavLink key={item.to} to={item.to} className="nav__link">
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
 
           <div className="top-bar__actions">
-            <ThemeToggle />
-
             {viewer?.loggedIn ? (
               <>
-                <Link to="/app/notifications" className="icon-button bell top-bar__wide" aria-label={`Notifications${unread ? `, ${unread} not read` : ''}`}>
+                <Link
+                  to="/app/notifications"
+                  className="icon-button bell top-bar__wide"
+                  aria-label={`Notifications${unread ? `, ${unread} not read` : ''}`}
+                  title="Notifications"
+                >
                   <Bell size={18} aria-hidden="true" />
                   {unread > 0 ? <span className="bell__count">{unread > 9 ? '9+' : unread}</span> : null}
                 </Link>
-                <Link to="/app" className="button button--primary button--small top-bar__wide">
-                  <LayoutDashboard size={16} aria-hidden="true" />
-                  Dashboard
+                {!inWorkspace ? (
+                  <Link to="/app" className="button button--primary button--small top-bar__wide">
+                    <LayoutDashboard size={16} aria-hidden="true" />
+                    Dashboard
+                  </Link>
+                ) : null}
+                <Link
+                  to="/app/profile"
+                  className="user-chip top-bar__wide"
+                  title="Open profile"
+                >
+                  <span className="avatar-sm" aria-hidden="true">
+                    {userInitials(viewer.displayName)}
+                  </span>
+                  <span style={{ fontWeight: 600 }}>{viewer.displayName?.trim() || 'Clasher'}</span>
                 </Link>
+                <ThemeToggle />
                 <button
                   type="button"
-                  className="button button--small top-bar__wide"
+                  className="icon-button top-bar__wide"
                   onClick={() => setConfirmLogout(true)}
                   disabled={loggingOut}
+                  aria-label="Log out"
+                  title="Log out"
                 >
-                  <LogOut size={16} aria-hidden="true" />
-                  {loggingOut ? 'Logging out…' : 'Log out'}
+                  <LogOut size={17} aria-hidden="true" />
                 </button>
               </>
             ) : (
-              <Link to="/login" className="button button--primary button--small">
-                <LogIn size={16} aria-hidden="true" />
-                Log in
-              </Link>
+              <>
+                <ThemeToggle />
+                <Link to="/login" className="button button--primary button--small">
+                  <LogIn size={16} aria-hidden="true" />
+                  Log in
+                </Link>
+              </>
             )}
 
             <button
@@ -154,14 +198,11 @@ export function Header() {
               {item.label}
             </NavLink>
           ))}
-          <NavLink to="/about" className="nav__link">
-            About
-          </NavLink>
           <NavLink to="/code" className="nav__link">
-            Code
+            Family Rules
           </NavLink>
           <NavLink to="/fwa" className="nav__link">
-            FWA
+            About FWA
           </NavLink>
           {viewer?.loggedIn ? (
             <>
@@ -205,8 +246,8 @@ export function Header() {
 
 export function Footer() {
   return (
-    <footer className="footer">
-      <div className="footer__inner">
+    <footer className="footer-v2">
+      <div className="footer-v2__inner">
         <div>
           <Link to="/" className="brand" style={{ marginBottom: 'var(--space-3)' }}>
             <span className="brand__mark">
@@ -214,64 +255,57 @@ export function Footer() {
             </span>
             The Nations
           </Link>
-          <p className="footer__text">
-            Six Clash of Clans home clans playing together across FWA wars, monthly CWL, and weekend
-            raids.
+          <p className="footer__text" style={{ margin: 0, maxWidth: '320px' }}>
+            Six Clash of Clans home clans playing together across FWA farm wars, monthly CWL, and
+            weekend raids.
+          </p>
+          <p className="hint" style={{ marginTop: 'var(--space-3)' }}>
+            This material is unofficial and is not endorsed by Supercell.
           </p>
         </div>
 
         <div>
-          <div className="footer__title">Explore</div>
-          <ul className="footer__links">
-            <li>
-              <Link to="/about">About us</Link>
-            </li>
-            <li>
-              <Link to="/clans">Clans</Link>
-            </li>
-            <li>
-              <Link to="/pulse">Pulse</Link>
-            </li>
-            <li>
-              <Link to="/code">Family rules</Link>
-            </li>
-            <li>
-              <Link to="/fwa">FWA</Link>
-            </li>
-            <li>
-              <Link to="/rules">Rules</Link>
-            </li>
+          <h2 className="footer-v2__heading">Explore</h2>
+          <ul className="footer-v2__list">
+            <li><Link to="/clans">Home Clans</Link></li>
+            <li><Link to="/about">About Us</Link></li>
+            <li><Link to="/fwa">Farm War Alliance</Link></li>
+            <li><Link to="/pulse">The Pulse</Link></li>
           </ul>
         </div>
 
         <div>
-          <div className="footer__title">Community</div>
-          <ul className="footer__links">
-            <li>
-              <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
-                BAND
-              </a>
-            </li>
-            <li>
-              <Link to="/terms">Terms</Link>
-            </li>
-            <li>
-              <Link to="/privacy">Privacy</Link>
-            </li>
+          <h2 className="footer-v2__heading">Rules &amp; Docs</h2>
+          <ul className="footer-v2__list">
+            <li><Link to="/rules">Rules Overview</Link></li>
+            <li><Link to="/rules/how-to-join">How to Join</Link></li>
+            <li><Link to="/rules/cwl-rules">CWL Rules</Link></li>
+            <li><Link to="/code">Family Rules</Link></li>
           </ul>
         </div>
-      </div>
 
-      <div className="footer__bottom">
-        The Nations, a Clash of Clans community. Not affiliated with Supercell.
+        <div>
+          <h2 className="footer-v2__heading">Community</h2>
+          <ul className="footer-v2__list">
+            <li>
+              <a href={BAND_URL} rel="noopener noreferrer" target="_blank">BAND</a>
+            </li>
+            <li><Link to="/login">Member Login</Link></li>
+            <li><Link to="/terms">Terms of Use</Link></li>
+            <li><Link to="/privacy">Privacy Policy</Link></li>
+          </ul>
+        </div>
       </div>
     </footer>
   )
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const inWorkspace = isWorkspacePath(pathname)
+
   return (
-    <div className="shell">
+    <div className={`shell${inWorkspace ? ' shell--workspace' : ''}`}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
@@ -279,8 +313,12 @@ export function Shell({ children }: { children: ReactNode }) {
       <main id="main" tabIndex={-1}>
         {children}
       </main>
-      <Footer />
-      <SupercellNotice />
+      {!inWorkspace ? (
+        <>
+          <Footer />
+          <SupercellNotice />
+        </>
+      ) : null}
     </div>
   )
 }
