@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, BellRing, CheckCheck, Smartphone } from 'lucide-react'
+import { CheckCheck } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
-import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
+import { ErrorState, LoadingBlock, PageHeader } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
-import { timeAgo } from '../../lib/format'
+import { formatDateTime } from '../../lib/format'
 import type { NotificationSettings, Notifications } from '../../lib/types'
 
 const KINDS: Array<{ key: string; label: string }> = [
@@ -38,6 +38,7 @@ type PushState = 'checking' | 'unsupported' | 'ready'
 
 export function NotificationsPage() {
   const [page, setPage] = useState(1)
+  const [tab, setTab] = useState<'all' | 'unread'>('all')
   const list = useApi<Notifications>(`/api/notifications?page=${page}`, [page])
   const settings = useApi<{ settings: NotificationSettings }>('/api/notifications/settings')
   const [busy, setBusy] = useState(false)
@@ -174,52 +175,100 @@ export function NotificationsPage() {
     }
   }
 
+  const allItems = list.data?.items ?? []
+  const shownItems = tab === 'unread' ? allItems.filter((item) => !item.read) : allItems
+  const unreadCount = list.data?.unread ?? allItems.filter((item) => !item.read).length
+
   return (
     <AppLayout>
       <div className="page">
         <PageHeader
           title="Notifications"
-          lede="Newest first, kept for 30 days."
+          lede="Recent alerts and per-category delivery settings. Kept for 30 days."
           action={
             <button
               type="button"
               className="button button--small"
               onClick={() => void markAll()}
-              disabled={busy || !list.data?.unread}
+              disabled={busy || unreadCount === 0}
             >
-              <CheckCheck size={15} aria-hidden="true" />
+              <CheckCheck size={14} aria-hidden="true" />
               Mark all as read
             </button>
           }
         />
 
-        {message ? <p className="hint" role="status" style={{ marginBottom: '16px' }}>{message}</p> : null}
+        {message ? <div className="ws-notice" role="status" style={{ marginBottom: '16px' }}>{message}</div> : null}
+
+        <div className="ws-tabs" role="tablist" aria-label="Filter notifications">
+          <button
+            type="button"
+            role="tab"
+            className="ws-tab"
+            aria-selected={tab === 'all'}
+            onClick={() => setTab('all')}
+          >
+            All ({allItems.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="ws-tab"
+            aria-selected={tab === 'unread'}
+            onClick={() => setTab('unread')}
+          >
+            Unread ({unreadCount})
+          </button>
+        </div>
 
         {list.loading && !list.data ? <LoadingBlock label="Loading notifications" rows={3} /> : null}
         {list.error ? <ErrorState error={list.error} onRetry={list.reload} /> : null}
-        {list.data && list.data.items.length === 0 ? <EmptyState title="Nothing here yet.">Notifications arrive when something happens.</EmptyState> : null}
+        {list.data && shownItems.length === 0 ? (
+          <div className="workspace-panel" style={{ textAlign: 'center', padding: '28px', color: 'var(--color-muted)' }}>
+            {tab === 'unread' ? 'You are all caught up.' : 'No notifications yet.'}
+          </div>
+        ) : null}
 
-        {(list.data?.items ?? []).length > 0 ? (
+        {shownItems.length > 0 ? (
           <div className="hairline-list">
-            {(list.data?.items ?? []).map((item) => (
-              <article key={item.id} className="hairline-row" style={{ opacity: item.read ? 0.72 : 1 }}>
-                <div className="row row--between" style={{ alignItems: 'baseline', gap: '12px' }}>
-                  <div className="row" style={{ gap: '8px' }}>
-                    <Bell size={15} aria-hidden="true" style={{ color: item.read ? 'var(--color-muted)' : 'var(--color-accent-strong)', flexShrink: 0 }} />
-                    <span style={{ fontWeight: item.read ? 400 : 600 }}>{item.body}</span>
+            {shownItems.map((item) => (
+              <article
+                key={item.id}
+                className="hairline-row"
+                style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '999px',
+                      marginTop: '7px',
+                      flexShrink: 0,
+                      background: item.read ? 'transparent' : 'var(--color-accent)',
+                    }}
+                  />
+                  <div>
+                    <div style={{ fontWeight: item.read ? 500 : 600, color: 'var(--color-text)' }}>
+                      {item.body}
+                    </div>
+                    {item.link ? (
+                      <div style={{ fontSize: '12.5px', marginTop: '3px' }}>
+                        <Link to={item.link}>Open →</Link>
+                      </div>
+                    ) : null}
                   </div>
-                  {item.read ? <Pill tone="muted">Read</Pill> : <Pill tone="accent">New</Pill>}
                 </div>
-                <p className="hint" style={{ marginTop: '6px' }}>
-                  {timeAgo(item.createdAt)}
-                  {item.link ? <> · <Link to={item.link}>Open</Link></> : null}
-                </p>
+                <span className="tabular" style={{ fontSize: '12px', color: 'var(--color-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  {formatDateTime(item.createdAt)}
+                </span>
               </article>
             ))}
           </div>
         ) : null}
 
-        {list.data ? (
+        {list.data && (page > 1 || list.data.hasMore) ? (
           <div className="row row--between" style={{ marginTop: '16px' }}>
             <button type="button" className="button button--small" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1}>
               Newer
@@ -232,61 +281,48 @@ export function NotificationsPage() {
         ) : null}
 
         <section className="section">
-          <div className="section-head" style={{ marginBottom: '10px' }}>
-            <div>
-              <h2 style={{ fontSize: '1.05rem' }}>This device</h2>
-              <p className="hint" style={{ marginTop: '2px' }}>
-                Notifications also arrive on this device, even when the site is closed. On iPhone and iPad, install the site on the Home Screen first.
-              </p>
-            </div>
+          <div className="section-head">
+            <h2>Delivery preferences</h2>
           </div>
-          <div className="workspace-panel row row--between" style={{ flexWrap: 'wrap', gap: '12px' }}>
+
+          <div className="workspace-panel" style={{ marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
             <div>
-              <strong>Browser push alerts</strong>
-              <div className="hint" style={{ marginTop: '2px' }}>
+              <strong style={{ color: 'var(--color-text)' }}>Browser push notifications</strong>
+              <div style={{ fontSize: '12.5px', color: 'var(--color-muted)', marginTop: '2px' }}>
                 {push === 'unsupported'
-                  ? 'Not available in this browser right now.'
+                  ? 'Not available in this browser right now. On iPhone and iPad, install the site on the Home Screen first.'
                   : pushOn
-                    ? 'Enabled on this device.'
-                    : 'Currently off for this device.'}
+                    ? 'Receive alerts on this device even when the site tab is closed.'
+                    : 'Turn on to receive alerts on this device when the site tab is closed.'}
               </div>
             </div>
-            {pushOn ? (
-              <button type="button" className="button button--small" onClick={() => void turnOffPush()} disabled={pushBusy}>
-                <BellRing size={15} aria-hidden="true" />
-                Turn off
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="button button--primary button--small"
-                onClick={() => void turnOnPush()}
-                disabled={pushBusy || push !== 'ready'}
-              >
-                <Smartphone size={15} aria-hidden="true" />
-                Turn on
-              </button>
-            )}
+            <button
+              type="button"
+              role="switch"
+              className="ws-switch"
+              aria-checked={pushOn}
+              aria-label="Browser push notifications"
+              disabled={pushBusy || (!pushOn && push !== 'ready')}
+              onClick={() => void (pushOn ? turnOffPush() : turnOnPush())}
+            />
           </div>
-        </section>
 
-        <section className="section">
-          <div className="section-head" style={{ marginBottom: '10px' }}>
-            <div>
-              <h2 style={{ fontSize: '1.05rem' }}>Notification categories</h2>
-              <p className="hint" style={{ marginTop: '2px' }}>
-                Every category is on by default. Turn off any category you do not want to receive.
-              </p>
-            </div>
-          </div>
           <div className="hairline-list">
             {KINDS.map((kind) => {
               const on = settings.data?.settings[kind.key] ?? true
               return (
-                <label key={kind.key} className="hairline-row row row--between" style={{ cursor: 'pointer' }}>
-                  <span>{kind.label}</span>
-                  <input type="checkbox" checked={on} disabled={busy} onChange={(event) => void toggle(kind.key, event.target.checked)} />
-                </label>
+                <div key={kind.key} className="hairline-row row row--between">
+                  <span style={{ fontWeight: 500, color: 'var(--color-text)' }}>{kind.label}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    className="ws-switch"
+                    aria-checked={on}
+                    aria-label={kind.label}
+                    disabled={busy}
+                    onClick={() => void toggle(kind.key, !on)}
+                  />
+                </div>
               )
             })}
           </div>

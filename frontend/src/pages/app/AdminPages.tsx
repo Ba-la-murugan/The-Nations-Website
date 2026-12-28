@@ -53,46 +53,64 @@ export function AdminUsersPage() {
     <RequireLevel level="admin">
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Admin" title="Users" lede="Everyone with an account, their logins, Clash accounts and last visit.">
-            <form className="row" onSubmit={(event) => { event.preventDefault(); setPage(1); reload() }}>
-              <input className="input" style={{ maxWidth: '20rem' }} value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search by name or tag" aria-label="Search users" />
-              <button type="submit" className="button">Search</button>
-            </form>
-          </PageHeader>
+          <PageHeader
+            title="Users"
+            lede="Everyone with an account, their logins, linked Clash tags, and last visit."
+          />
 
-          {message ? <p className="hint" role="status">{message}</p> : null}
+          <form className="row" style={{ marginBottom: '16px', gap: '8px' }} onSubmit={(event) => { event.preventDefault(); setPage(1); reload() }}>
+            <input className="input" style={{ maxWidth: '280px' }} value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search by name or tag..." aria-label="Search users" />
+            <button type="submit" className="button button--small">Search</button>
+          </form>
+
+          {message ? <div className="ws-notice" role="status" style={{ marginBottom: '16px' }}>{message}</div> : null}
           {loading && !data ? <p className="hint">Loading users.</p> : null}
-          {error ? <p className="state state--error">{error.message}</p> : null}
+          {error ? <div className="ws-notice ws-notice--error" role="alert" style={{ marginBottom: '16px' }}>{error.message}</div> : null}
           {data && data.users.length === 0 ? <EmptyState title="No users match." /> : null}
 
-          <div className="stack">
-            {(data?.users ?? []).map((user) => (
-              <article key={user.id} className="card">
-                <div className="row row--between">
-                  <div>
-                    <strong>{user.displayName}</strong>
-                    <p className="hint">
-                      {user.level} · role {user.role}
-                      {user.cwlTeam ? ' · CWL team' : ''} · {user.providers.join(', ') || 'no login'}
-                      {user.lastSeenAt ? ` · last seen ${formatDateTime(user.lastSeenAt)}` : ''}
-                    </p>
-                    {user.accounts.length > 0 ? <p className="tag">{user.accounts.join(' · ')}</p> : null}
-                  </div>
-                  <button
-                    type="button"
-                    className="button button--small"
-                    onClick={() => setConfirmUser({ id: user.id, displayName: user.displayName })}
-                    disabled={busy}
-                  >
-                    End all sessions
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
+          {(data?.users ?? []).length > 0 ? (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Level &amp; Role</th>
+                    <th>Logins</th>
+                    <th>Linked tags</th>
+                    <th>Last seen</th>
+                    <th style={{ textAlign: 'right' }}>Session</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.users ?? []).map((user) => (
+                    <tr key={user.id}>
+                      <td><strong>{user.displayName}</strong></td>
+                      <td>
+                        {user.level} · {user.role}
+                        {user.cwlTeam ? ' · CWL team' : ''}
+                      </td>
+                      <td>{user.providers.join(', ') || 'None'}</td>
+                      <td className="tag">{user.accounts.join(', ') || '-'}</td>
+                      <td className="tabular" style={{ whiteSpace: 'nowrap' }}>{user.lastSeenAt ? formatDateTime(user.lastSeenAt) : '-'}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="button button--small"
+                          onClick={() => setConfirmUser({ id: user.id, displayName: user.displayName })}
+                          disabled={busy}
+                        >
+                          End sessions
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
 
-          {data ? (
-            <div className="row row--between" style={{ marginTop: 'var(--space-6)' }}>
+          {data && (page > 1 || data.hasMore) ? (
+            <div className="row row--between" style={{ marginTop: '16px' }}>
               <button type="button" className="button button--small" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1}>Newer</button>
               <span className="hint">Page {page}</span>
               <button type="button" className="button button--small" onClick={() => setPage((value) => value + 1)} disabled={!data.hasMore}>Older</button>
@@ -166,53 +184,77 @@ export function AdminRolesPage() {
     <RequireLevel level="admin">
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Admin" title="Roles" lede="The role and CWL team mark, with the level the game gives each person.">
-            <form className="row" onSubmit={(event) => { event.preventDefault(); setPage(1); reload() }}>
-              <input className="input" style={{ maxWidth: '20rem' }} value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search by name or tag" aria-label="Search people" />
-              <button type="submit" className="button">Search</button>
-            </form>
-          </PageHeader>
+          <PageHeader
+            title="Roles"
+            lede="Manage site roles and CWL team flags alongside each player's game-derived level."
+          />
 
-          {message ? <p className="hint" role="status">{message}</p> : null}
+          <form className="row" style={{ marginBottom: '16px', gap: '8px' }} onSubmit={(event) => { event.preventDefault(); setPage(1); reload() }}>
+            <input className="input" style={{ maxWidth: '280px' }} value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search by name or tag..." aria-label="Search people" />
+            <button type="submit" className="button button--small">Search</button>
+          </form>
+
+          {message ? <div className="ws-notice" role="status" style={{ marginBottom: '16px' }}>{message}</div> : null}
           {loading && !data ? <p className="hint">Loading people.</p> : null}
-          {error ? <p className="state state--error">{error.message}</p> : null}
+          {error ? <div className="ws-notice ws-notice--error" role="alert" style={{ marginBottom: '16px' }}>{error.message}</div> : null}
 
-          <div className="stack">
-            {(data?.people ?? []).map((person) => (
-              <article key={person.id} className="card">
-                <div className="row row--between">
-                  <div>
-                    <strong>{person.displayName}</strong>
-                    <p className="hint">Game level: {person.level} · role: {person.role}</p>
-                    {person.accounts.map((account) => (
-                      <p key={account.tag} className="tag">{account.tag} · {account.clanName ?? 'no clan'} · {account.rank ?? 'member'}</p>
-                    ))}
-                  </div>
-                  <div className="row">
-                    <select
-                      className="select"
-                      style={{ width: 'auto' }}
-                      value={person.role}
-                      disabled={busy}
-                      onChange={(event) => void changeRole(person, event.target.value)}
-                      aria-label={`Role for ${person.displayName}`}
-                    >
-                      <option value="none">None</option>
-                      <option value="rep">Rep</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                    <label className="button button--small" style={{ cursor: 'pointer' }}>
-                      <input type="checkbox" checked={person.cwlTeam} disabled={busy} onChange={(event) => void changeMark(person, event.target.checked)} style={{ marginRight: '0.4rem' }} />
-                      CWL team
-                    </label>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
+          {(data?.people ?? []).length > 0 ? (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Game level</th>
+                    <th>Site role</th>
+                    <th style={{ textAlign: 'right' }}>CWL Team</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.people ?? []).map((person) => (
+                    <tr key={person.id}>
+                      <td>
+                        <strong>{person.displayName}</strong>
+                        {person.accounts.map((account) => (
+                          <div key={account.tag} className="tag" style={{ fontSize: '0.76rem' }}>
+                            {account.tag} · {account.clanName ?? 'no clan'} · {account.rank ?? 'member'}
+                          </div>
+                        ))}
+                      </td>
+                      <td><Pill tone="muted">{person.level}</Pill></td>
+                      <td>
+                        <select
+                          className="select"
+                          style={{ width: 'auto', padding: '5px 10px' }}
+                          value={person.role}
+                          disabled={busy}
+                          onChange={(event) => void changeRole(person, event.target.value)}
+                          aria-label={`Role for ${person.displayName}`}
+                        >
+                          <option value="none">None</option>
+                          <option value="rep">Rep</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          role="switch"
+                          className="ws-switch"
+                          aria-checked={person.cwlTeam}
+                          aria-label={`CWL team for ${person.displayName}`}
+                          disabled={busy}
+                          onClick={() => void changeMark(person, !person.cwlTeam)}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
 
-          {data ? (
-            <div className="row row--between" style={{ marginTop: 'var(--space-6)' }}>
+          {data && (page > 1 || data.hasMore) ? (
+            <div className="row row--between" style={{ marginTop: '16px' }}>
               <button type="button" className="button button--small" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1}>Newer</button>
               <span className="hint">Page {page}</span>
               <button type="button" className="button button--small" onClick={() => setPage((value) => value + 1)} disabled={!data.hasMore}>Older</button>
@@ -233,29 +275,41 @@ export function AdminHelpPage() {
     <RequireLevel level="admin">
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Admin" title="Help Desk posts" lede="Every post, with its writer and state." />
-          <div className="row" style={{ marginBottom: 'var(--space-4)' }}>
+          <PageHeader title="Help Desk posts" lede="Every Help Desk thread, with its state and timestamp." />
+          <div className="ws-tabs" role="tablist" aria-label="Filter Help Desk posts">
             {(['all', 'open', 'closed'] as const).map((value) => (
-              <button key={value} type="button" className={`button button--small${state === value ? ' button--primary' : ''}`} onClick={() => { setState(value); setPage(1) }}>
-                {value}
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                className="ws-tab"
+                aria-selected={state === value}
+                onClick={() => { setState(value); setPage(1) }}
+              >
+                {value === 'all' ? 'All' : value === 'open' ? 'Open' : 'Closed'}
               </button>
             ))}
           </div>
           {loading && !data ? <p className="hint">Loading posts.</p> : null}
-          {error ? <p className="state state--error">{error.message}</p> : null}
+          {error ? <div className="ws-notice ws-notice--error" role="alert">{error.message}</div> : null}
           {data && data.items.length === 0 ? <EmptyState title="Nothing here yet." /> : null}
-          <div className="stack">
-            {(data?.items ?? []).map((post) => (
-              <Link key={post.id} to={`/app/help/${post.number}`} className="card card--interactive">
-                <div className="row row--between">
-                  <strong>#{post.number}</strong>
-                  <Pill tone={post.state === 'open' ? 'green' : 'muted'}>{post.state}</Pill>
-                </div>
-                <p className="card-text" style={{ marginTop: 'var(--space-2)' }}>{post.body.slice(0, 120)}</p>
-                <p className="hint">{formatDateTime(post.createdAt)}</p>
-              </Link>
-            ))}
-          </div>
+          {(data?.items ?? []).length > 0 ? (
+            <div className="hairline-list">
+              {(data?.items ?? []).map((post) => (
+                <Link key={post.id} to={`/app/help/${post.number}`} className="hairline-row-link">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                      #{post.number} {post.body.split('\n')[0]?.slice(0, 100) || 'Empty post'}
+                    </div>
+                    <div className="hint tabular" style={{ marginTop: '2px', fontSize: '12px' }}>
+                      {formatDateTime(post.createdAt)}
+                    </div>
+                  </div>
+                  <Pill tone={post.state === 'open' ? 'green' : 'muted'}>{post.state === 'open' ? 'Open' : 'Closed'}</Pill>
+                </Link>
+              ))}
+            </div>
+          ) : null}
         </div>
       </AppLayout>
     </RequireLevel>
@@ -272,28 +326,30 @@ export function AdminRecordPage() {
     <RequireLevel level="admin">
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Admin" title="Change record" lede="Who changed what, for the last 12 months. Never secrets or the text itself." />
+          <PageHeader title="Change record" lede="Who changed what, for the last 12 months. Never stores secrets or message text." />
           {loading && !data ? <p className="hint">Loading the record.</p> : null}
-          {error ? <p className="state state--error">{error.message}</p> : null}
+          {error ? <div className="ws-notice ws-notice--error" role="alert">{error.message}</div> : null}
           {data && data.rows.length === 0 ? <EmptyState title="No changes recorded yet." /> : null}
-          <div className="card" style={{ overflowX: 'auto' }} role="region" aria-label="Change record" tabIndex={0}>
-            <table className="prose" style={{ width: '100%' }}>
-              <thead>
-                <tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Fields</th></tr>
-              </thead>
-              <tbody>
-                {(data?.rows ?? []).map((row, index) => (
-                  <tr key={`${row.at}-${index}`}>
-                    <td>{formatDateTime(row.at)}</td>
-                    <td className="tag">{row.actorId.slice(0, 8)}</td>
-                    <td>{row.action}</td>
-                    <td>{row.target ?? '-'}</td>
-                    <td>{row.fields.join(', ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {(data?.rows ?? []).length > 0 ? (
+            <div className="table-wrap" role="region" aria-label="Change record" tabIndex={0}>
+              <table className="data-table">
+                <thead>
+                  <tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Fields</th></tr>
+                </thead>
+                <tbody>
+                  {(data?.rows ?? []).map((row, index) => (
+                    <tr key={`${row.at}-${index}`}>
+                      <td className="tabular" style={{ whiteSpace: 'nowrap' }}>{formatDateTime(row.at)}</td>
+                      <td className="tag">{row.actorId.slice(0, 8)}</td>
+                      <td>{row.action}</td>
+                      <td>{row.target ?? '-'}</td>
+                      <td>{row.fields.join(', ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </div>
       </AppLayout>
     </RequireLevel>
@@ -312,36 +368,50 @@ export function AdminHealthPage() {
     <RequireLevel level="admin">
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Admin" title="Health" lede="Each outside service's last success and last error.">
-            <button type="button" className="button button--small" onClick={reload}>Refresh</button>
-          </PageHeader>
+          <PageHeader
+            title="System health"
+            lede="Database status and each outside service's last success and last error."
+            action={<button type="button" className="button button--small" onClick={reload}>Refresh</button>}
+          />
           {loading && !data ? <p className="hint">Checking services.</p> : null}
-          {error ? <p className="state state--error">{error.message}</p> : null}
+          {error ? <div className="ws-notice ws-notice--error" role="alert">{error.message}</div> : null}
           {data ? (
-            <div className="stack">
-              <div className="card row row--between">
-                <span className="row"><Activity size={16} aria-hidden="true" />The site&apos;s database</span>
-                <Pill tone={data.database ? 'green' : 'red'}>{data.database ? 'Answers' : 'Does not answer'}</Pill>
+            <div className="hairline-list">
+              <div className="hairline-row row row--between">
+                <div className="row" style={{ gap: '10px' }}>
+                  <Activity size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+                  <div>
+                    <strong>PostgreSQL (site schema)</strong>
+                    <div className="hint" style={{ marginTop: '2px' }}>Primary application database</div>
+                  </div>
+                </div>
+                <Pill tone={data.database ? 'green' : 'red'}>{data.database ? 'Healthy' : 'Unreachable'}</Pill>
               </div>
               {data.services.map((service) => (
-                <div key={service.name} className="card">
-                  <div className="row row--between">
+                <div key={service.name} className="hairline-row row row--between">
+                  <div>
                     <strong>{service.name}</strong>
-                    <Pill tone={service.lastError ? 'red' : 'green'}>{service.lastError ? 'Last attempt failed' : 'OK'}</Pill>
+                    <div className="hint" style={{ marginTop: '2px' }}>
+                      Last success: {service.lastSuccess ? formatDateTime(service.lastSuccess) : 'never'}
+                      {service.lastError ? ` · Last error: ${service.lastError}` : ''}
+                    </div>
                   </div>
-                  <p className="hint">Last success: {service.lastSuccess ? formatDateTime(service.lastSuccess) : 'never'}</p>
-                  <p className="hint">Last error: {service.lastError ?? 'none'}</p>
+                  <Pill tone={service.lastError ? 'red' : 'green'}>{service.lastError ? 'Last attempt failed' : 'Healthy'}</Pill>
                 </div>
               ))}
             </div>
           ) : null}
-          <div className="card" style={{ marginTop: 'var(--space-6)' }}>
-            <h2 className="card-title"><Shield size={16} aria-hidden="true" />Owner command</h2>
-            <p className="card-text">
-              The Owner is set once per setup by a database command, run by the owner. No page can
-              make or remove the Owner.
+          <div className="workspace-panel" style={{ marginTop: '24px' }}>
+            <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+              <Shield size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+              Owner command
+            </div>
+            <p className="hint" style={{ margin: '0 0 6px' }}>
+              The Owner is set once per setup by a database command, run by the owner. No page can make or remove the Owner.
             </p>
-            <p className="card-text"><Users size={14} aria-hidden="true" /> Exactly one Owner is allowed.</p>
+            <p className="hint" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Users size={13} aria-hidden="true" /> Exactly one Owner is allowed.
+            </p>
           </div>
         </div>
       </AppLayout>

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Megaphone, Pencil, Trash2 } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
+import { InlineClanBadge } from '../../components/BrandIcons'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLevel } from '../../components/gates'
-import { EmptyState, PageHeader, Pill, Section } from '../../components/ui'
+import { EmptyState, PageHeader, Pill } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { clanLink, cleanText, formatDateTime, normaliseTag, plural } from '../../lib/format'
-import type { Announcement, PulsePage } from '../../lib/types'
+import type { Announcement, PublicClans, PulsePage } from '../../lib/types'
 
 export function LeadersAnnouncementsPage() {
   const list = useApi<PulsePage>('/api/public/pulse?page=1')
@@ -58,57 +59,66 @@ export function LeadersAnnouncementsPage() {
     <RequireLevel level="co-leader" notice="members">
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Leaders" title="Announcements" lede="Post news to Pulse. An https link in the text opens in a new tab.">
-            <div className="row"><Pill tone="accent">Co-Leader and above</Pill></div>
-          </PageHeader>
+          <PageHeader
+            title="Announcements"
+            lede="Publish family-wide updates to The Pulse. HTTPS links open in a new tab."
+          />
 
-          <form className="card stack" onSubmit={submit}>
-            <h2 className="card-title"><Megaphone size={16} aria-hidden="true" />{editing ? `Editing “${editing.title}”` : 'New announcement'}</h2>
+          <form className="workspace-panel stack" onSubmit={submit} style={{ marginBottom: '24px' }}>
+            <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Megaphone size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+              {editing ? `Editing “${editing.title}”` : 'New announcement'}
+            </div>
             <div className="field">
               <label htmlFor="new-title">Title</label>
-              <input id="new-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required />
+              <input id="new-title" className="input" placeholder="Announcement title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required />
             </div>
             <div className="field">
-              <label htmlFor="new-text">Text</label>
-              <textarea id="new-text" className="textarea" value={text} onChange={(event) => setText(event.target.value)} maxLength={4000} required />
+              <label htmlFor="new-text">Message</label>
+              <textarea id="new-text" className="textarea" placeholder="Write the update..." value={text} onChange={(event) => setText(event.target.value)} maxLength={4000} required />
             </div>
-            {message ? <p className="hint" role="status">{message}</p> : null}
-            <div className="row">
-              <button type="submit" className="button button--primary" disabled={busy || title.trim().length === 0 || text.trim().length === 0}>
-                {editing ? 'Save changes' : 'Post'}
+            {message ? <div className="ws-notice" role="status">{message}</div> : null}
+            <div className="row" style={{ justifyContent: 'flex-end', gap: '8px' }}>
+              {editing ? <button type="button" className="button button--small" onClick={() => { setEditing(null); setTitle(''); setText('') }}>Cancel</button> : null}
+              <button type="submit" className="button button--primary button--small" disabled={busy || title.trim().length === 0 || text.trim().length === 0}>
+                {editing ? 'Save changes' : 'Publish to Pulse'}
               </button>
-              {editing ? <button type="button" className="button" onClick={() => { setEditing(null); setTitle(''); setText('') }}>Cancel</button> : null}
             </div>
           </form>
 
-          <Section title="Posted">
+          <section className="section">
+            <div className="section-head">
+              <h2>Published updates</h2>
+            </div>
             {list.loading && !list.data ? <p className="hint">Loading announcements.</p> : null}
             {list.data && list.data.items.length === 0 ? <EmptyState title="No news yet." /> : null}
-            <div className="stack">
-              {(list.data?.items ?? []).map((item) => (
-                <article key={item.id} className="card">
-                  <div className="row row--between" style={{ alignItems: 'baseline' }}>
-                    <strong>{item.title}</strong>
-                    <span className="hint">{formatDateTime(item.createdAt)}</span>
-                  </div>
-                  <p className="card-text" style={{ marginTop: 'var(--space-2)', whiteSpace: 'pre-wrap' }}>{item.text}</p>
-                  <div className="row" style={{ marginTop: 'var(--space-3)' }}>
-                    <button type="button" className="button button--small" onClick={() => { setEditing(item); setTitle(item.title); setText(item.text) }}>
-                      <Pencil size={14} aria-hidden="true" /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="button button--danger button--small"
-                      onClick={() => setConfirmRemove(item)}
-                      disabled={busy}
-                    >
-                      <Trash2 size={14} aria-hidden="true" /> Remove
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </Section>
+            {(list.data?.items ?? []).length > 0 ? (
+              <div className="hairline-list">
+                {(list.data?.items ?? []).map((item) => (
+                  <article key={item.id} className="hairline-row" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ color: 'var(--color-text)' }}>{item.title}</strong>
+                      <div className="hint tabular" style={{ marginTop: '2px', fontSize: '12px' }}>{formatDateTime(item.createdAt)}</div>
+                      <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--color-text-secondary)', maxWidth: '68ch', whiteSpace: 'pre-wrap' }}>{item.text}</p>
+                    </div>
+                    <div className="row" style={{ gap: '6px', flexShrink: 0 }}>
+                      <button type="button" className="button button--small" onClick={() => { setEditing(item); setTitle(item.title); setText(item.text) }}>
+                        <Pencil size={13} aria-hidden="true" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--ghost-danger button--small"
+                        onClick={() => setConfirmRemove(item)}
+                        disabled={busy}
+                      >
+                        <Trash2 size={13} aria-hidden="true" /> Remove
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : null}
+          </section>
         </div>
 
         <ConfirmDialog
@@ -172,15 +182,6 @@ function fwaPointsLink(tag: string): string {
   return `https://points.fwafarm.com/clan?tag=${encodeURIComponent(tag.replace(/^#/, ''))}`
 }
 
-function tabStyle(active: boolean) {
-  return {
-    background: active ? 'var(--color-card-hover)' : 'transparent',
-    borderColor: active ? 'var(--color-accent)' : 'var(--color-border-strong)',
-    color: active ? 'var(--color-accent-strong)' : 'var(--color-muted)',
-    fontWeight: active ? 600 : 500,
-  }
-}
-
 // `ClanBadge` is private to the clans page, so the Leaders page uses a simple
 // token-coloured initial instead (DESIGN.md, 15 November).
 function ClanInitial({ name }: { name: string }) {
@@ -217,6 +218,8 @@ export function LeadersPlayersPage() {
     ? `/api/leaders/players?clan=${encodeURIComponent(clanFilter)}`
     : '/api/leaders/players'
   const { data, error, loading, reload } = useApi<PlayersPayload>(path)
+  const { data: publicClans } = useApi<PublicClans>('/api/public/clans')
+  const badgeByTag = new Map((publicClans?.clans ?? []).map((c) => [c.tag.toUpperCase(), c.badgeUrl ?? null]))
   const keptHomeClans = useRef(false)
 
   // The clan tabs need the six home clans even while one clan is selected, so
@@ -268,43 +271,58 @@ export function LeadersPlayersPage() {
     <RequireLevel level="co-leader" notice="members">
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Leaders" title="Players" lede="Lock a clan's roster, then review the four lists. Members who left are flagged until handled.">
-            <div className="row">
-              <button type="button" className="button" onClick={() => void lock('all')} disabled={busy}>Lock all rosters</button>
-              {message ? <span className="hint" role="status">{message}</span> : null}
-            </div>
-          </PageHeader>
+          <PageHeader
+            title="Players"
+            lede="Lock a clan's roster, then review missing, flagged, new, and handled players."
+            action={
+              <button type="button" className="button button--primary button--small" onClick={() => void lock('all')} disabled={busy}>
+                Lock all rosters
+              </button>
+            }
+          />
 
-          <div className="row" role="group" aria-label="Choose a clan" style={{ marginBottom: 'var(--space-3)' }}>
+          {message ? <div className="ws-notice" role="status" style={{ marginBottom: '16px' }}>{message}</div> : null}
+
+          <div className="ws-tabs" role="tablist" aria-label="Choose a clan">
             <button
               type="button"
-              className="pill"
-              aria-pressed={clanFilter === null}
-              style={tabStyle(clanFilter === null)}
+              role="tab"
+              className="ws-tab"
+              aria-selected={clanFilter === null}
               onClick={() => setClanFilter(null)}
             >
               All clans
             </button>
-            {homeClans.map((clan) => (
-              <button
-                key={clan.tag}
-                type="button"
-                className="pill"
-                aria-pressed={clanFilter === clan.tag}
-                style={tabStyle(clanFilter === clan.tag)}
-                onClick={() => setClanFilter(clan.tag)}
-              >
-                {cleanText(clan.name, 40)}
-              </button>
-            ))}
+            {homeClans.map((clan) => {
+              const label = cleanText(clan.name, 40).replace(/^The Nations\s+/i, '')
+              return (
+                <button
+                  key={clan.tag}
+                  type="button"
+                  role="tab"
+                  className="ws-tab"
+                  aria-selected={clanFilter === clan.tag}
+                  onClick={() => setClanFilter(clan.tag)}
+                >
+                  <span className="row" style={{ gap: '6px', alignItems: 'center' }}>
+                    <InlineClanBadge name={label} badgeUrl={badgeByTag.get(clan.tag.toUpperCase())} size={18} />
+                    {label}
+                  </span>
+                </button>
+              )
+            })}
           </div>
 
-          <div className="row" role="group" aria-label="Choose a list" style={{ marginBottom: 'var(--space-6)' }}>
+          <div className="row" role="group" aria-label="Choose a list" style={{ marginBottom: '18px', gap: '6px' }}>
             <button
               type="button"
-              className="pill"
+              className="button button--small"
               aria-pressed={listFilter === 'all'}
-              style={tabStyle(listFilter === 'all')}
+              style={
+                listFilter === 'all'
+                  ? { background: 'var(--accent-tint)', borderColor: 'var(--accent-border)', color: 'var(--color-accent-strong)' }
+                  : undefined
+              }
               onClick={() => setListFilter('all')}
             >
               Show all
@@ -313,9 +331,13 @@ export function LeadersPlayersPage() {
               <button
                 key={list.key}
                 type="button"
-                className="pill"
+                className="button button--small"
                 aria-pressed={listFilter === list.key}
-                style={tabStyle(listFilter === list.key)}
+                style={
+                  listFilter === list.key
+                    ? { background: 'var(--accent-tint)', borderColor: 'var(--accent-border)', color: 'var(--color-accent-strong)' }
+                    : undefined
+                }
                 onClick={() => setListFilter(list.key)}
               >
                 {list.title}
@@ -325,73 +347,79 @@ export function LeadersPlayersPage() {
 
           {loading && !data ? <p className="hint">Loading rosters.</p> : null}
           {error ? (
-            <div className="state">
-              <h2>The rosters are not available right now.</h2>
-              <p>{error.status === 503 ? 'The game data could not be read.' : error.message}</p>
-              <button type="button" className="button" onClick={reload}>Try again</button>
+            <div className="ws-notice ws-notice--error" role="alert">
+              <div>
+                <strong>The rosters are not available right now.</strong>
+                <div style={{ marginTop: '2px' }}>{error.status === 503 ? 'The game data could not be read.' : error.message}</div>
+              </div>
+              <button type="button" className="button button--small" onClick={reload}>Try again</button>
             </div>
           ) : null}
 
-          <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-6)' }}>
-            {shownClans.map((clan) => (
-              <section key={clan.tag} className="card">
-                <div className="row" style={{ alignItems: 'flex-start', gap: 'var(--space-4)' }}>
-                  <ClanInitial name={clan.name} />
-                  <div className="row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 'var(--space-1)', flexGrow: 1 }}>
-                    <h2 className="card-title">{cleanText(clan.name, 40)}</h2>
-                    <div className="row" style={{ gap: 'var(--space-3)' }}>
-                      <span className="tag">{clan.tag}</span>
-                      {clan.memberCount != null ? <span className="card-text">{plural(clan.memberCount, 'member')}</span> : null}
-                      <span className="card-text">
-                        {clan.rosterSize === 0 ? 'No roster yet' : `${plural(clan.rosterSize, 'player')} on the roster`}
-                      </span>
-                      <span className="card-text">{clan.lockedAt ? `Locked ${formatDateTime(clan.lockedAt)}` : 'Never locked'}</span>
+          <div className="stack" style={{ gap: '20px' }}>
+            {shownClans.map((clan) => {
+              const combinedRows = shownLists.flatMap((list) =>
+                clan[list.key].map((row) => ({ ...row, list })),
+              )
+              return (
+                <section key={clan.tag} className="workspace-panel">
+                  <div className="row row--between" style={{ alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+                    <div className="row" style={{ alignItems: 'center', gap: '12px' }}>
+                      <ClanInitial name={clan.name} />
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--color-text)' }}>{cleanText(clan.name, 40)}</div>
+                        <div className="row" style={{ gap: '10px', marginTop: '2px', fontSize: '12.5px', color: 'var(--color-muted)' }}>
+                          <span className="tag">{clan.tag}</span>
+                          {clan.memberCount != null ? <span>{plural(clan.memberCount, 'member')}</span> : null}
+                          <span>{clan.rosterSize === 0 ? 'No roster yet' : `${plural(clan.rosterSize, 'player')} on roster`}</span>
+                          <span>{clan.lockedAt ? `Locked ${formatDateTime(clan.lockedAt)}` : 'Never locked'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="row" style={{ gap: '6px' }}>
+                      <button type="button" className="button button--small" onClick={() => void lock(clan.tag)} disabled={busy}>Lock roster</button>
+                      <a className="button button--small" href={clanLink(clan.tag)} rel="noopener noreferrer" target="_blank">Clan link</a>
+                      <a className="button button--small" href={chocolateClashLink(clan.tag)} rel="noopener noreferrer" target="_blank">Chocolate Clash</a>
+                      <a className="button button--small" href={fwaPointsLink(clan.tag)} rel="noopener noreferrer" target="_blank">Points</a>
                     </div>
                   </div>
-                </div>
 
-                <div className="row" style={{ marginTop: 'var(--space-4)' }}>
-                  <a className="button button--small" href={clanLink(clan.tag)} rel="noopener noreferrer" target="_blank">Clan link</a>
-                  <button type="button" className="button button--small" onClick={() => void lock(clan.tag)} disabled={busy}>Lock roster</button>
-                  <a className="button button--small" href={chocolateClashLink(clan.tag)} rel="noopener noreferrer" target="_blank">Chocolate Clash</a>
-                  <a className="button button--small" href={fwaPointsLink(clan.tag)} rel="noopener noreferrer" target="_blank">Points</a>
-                </div>
-
-                {!clan.available ? (
-                  <p className="hint" style={{ marginTop: 'var(--space-4)' }}>
-                    The game did not answer for this clan, so the four lists are not shown.
-                    Try again in a minute.
-                  </p>
-                ) : clan.rosterSize === 0 ? (
-                  <p className="hint" style={{ marginTop: 'var(--space-4)' }}>Lock this clan&apos;s roster to start tracking.</p>
-                ) : (
-                  shownLists.map((list) => {
-                    const rows = clan[list.key]
-
-                    return (
-                      <div key={list.key}>
-                        <div className="divider" style={{ margin: 'var(--space-4) 0' }} />
-                        <h3 className="card-title">{list.title} <Pill>{rows.length}</Pill></h3>
-                        {rows.length === 0 ? (
-                          <p className="hint">Nobody here.</p>
-                        ) : (
-                          <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-2)' }}>
-                            {rows.map((row) => (
-                              <div key={`${list.key}-${row.tag}`} className="row">
-                                <span>{cleanText(row.name, 40)}</span>
-                                <span className="tag">{row.tag}</span>
-                                <Pill tone={list.tone}>{list.state}</Pill>
-                                {row.note ? <span className="hint">{row.note}</span> : null}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })
-                )}
-              </section>
-            ))}
+                  {!clan.available ? (
+                    <p className="hint" style={{ marginTop: '14px' }}>
+                      The game did not answer for this clan, so the four lists are not shown. Try again in a minute.
+                    </p>
+                  ) : clan.rosterSize === 0 ? (
+                    <p className="hint" style={{ marginTop: '14px' }}>Lock this clan&apos;s roster to start tracking.</p>
+                  ) : combinedRows.length === 0 ? (
+                    <p className="hint" style={{ marginTop: '14px' }}>No players in the selected list.</p>
+                  ) : (
+                    <div className="table-wrap" style={{ marginTop: '14px' }}>
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Player</th>
+                            <th>Tag</th>
+                            <th>Status</th>
+                            <th>Note</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {combinedRows.map((row) => (
+                            <tr key={`${row.list.key}-${row.tag}`}>
+                              <td><strong>{cleanText(row.name, 40)}</strong></td>
+                              <td className="tag">{row.tag}</td>
+                              <td><Pill tone={row.list.tone}>{row.list.state}</Pill></td>
+                              <td className="hint">{row.note ?? '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )
+            })}
           </div>
 
           {data && data.clans.length === 0 ? <EmptyState title="No home clans are set up yet." /> : null}

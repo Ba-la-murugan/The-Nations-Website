@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ExternalLink, RefreshCw, Shield, Swords } from 'lucide-react'
+import { Check, Copy, ExternalLink, RefreshCw, Shield, Swords } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
 import { MembersNotice } from '../../components/gates'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
@@ -191,11 +191,13 @@ export function CwlBoardPage() {
         />
 
         {dead ? (
-          <div className="workspace-panel" role="status" style={{ marginBottom: '20px' }}>
-            <div style={{ fontWeight: 600 }}>The bot is not answering right now.</div>
-            <p className="hint" style={{ marginTop: '4px' }}>
-              Spots and join links are hidden until the bot answers again.
-            </p>
+          <div className="ws-notice ws-notice--warn" role="status" style={{ marginBottom: '20px' }}>
+            <div>
+              <strong>The bot is not answering right now.</strong>
+              <div style={{ marginTop: '2px', opacity: 0.9 }}>
+                Spots and join links are hidden until the bot answers again.
+              </div>
+            </div>
           </div>
         ) : null}
 
@@ -324,9 +326,6 @@ export function WhichClanPage() {
   const accountsQuery = useApi<AccountsPayload>(access.allowed ? '/api/me/accounts' : null)
   const state = useMembersState(error)
 
-  const memberGate = MemberGate(access)
-  if (memberGate) return memberGate
-
   const accounts = accountsQuery.data?.accounts ?? []
   const highestTownHall = highestRuleTownHall(data)
   // The chosen level stays in the list so the picker never shows a blank value.
@@ -335,6 +334,9 @@ export function WhichClanPage() {
     () => Array.from({ length: topLevel - MIN_TOWN_HALL + 1 }, (_, index) => MIN_TOWN_HALL + index),
     [topLevel],
   )
+
+  const memberGate = MemberGate(access)
+  if (memberGate) return memberGate
 
   if (state) {
     const gate = <Gate state={state} error={error} onRetry={reload} />
@@ -352,87 +354,102 @@ export function WhichClanPage() {
     <AppLayout>
       <div className="page">
         <PageHeader
-          title="Which clan do I join?"
-          lede="Pick your Town Hall or one of your linked accounts. The page shows the leagues that run a clan for it, and the clans open now."
+          title="Which CWL clan?"
+          lede="Pick your Town Hall level or a linked account to see which monthly throwaway clans fit you."
+          action={
+            <Link to="/cwl" className="button button--small">
+              View full CWL board
+            </Link>
+          }
         />
 
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          {accounts.length > 0 ? (
-            <div className="field" style={{ maxWidth: '18rem' }}>
-              <label htmlFor="account">Your linked account</label>
+        <div className="workspace-panel" style={{ maxWidth: '680px', marginBottom: '24px' }}>
+          <div className="field-row-2">
+            {accounts.length > 0 ? (
+              <div className="field">
+                <label htmlFor="account">Your linked account</label>
+                <select
+                  id="account"
+                  className="select"
+                  value={accountTag}
+                  onChange={(event) => chooseAccount(event.target.value)}
+                >
+                  <option value="">Pick an account</option>
+                  {accounts.map((account) => (
+                    <option key={account.tag} value={account.tag}>
+                      {account.name ?? account.tag}
+                      {account.townHall ? ` · TH${account.townHall}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            <div className="field">
+              <label htmlFor="th">Town Hall level</label>
               <select
-                id="account"
+                id="th"
                 className="select"
-                value={accountTag}
-                onChange={(event) => chooseAccount(event.target.value)}
+                value={townHall}
+                onChange={(event) => {
+                  setTownHall(Number(event.target.value))
+                  setAccountTag('')
+                }}
               >
-                <option value="">Pick an account</option>
-                {accounts.map((account) => (
-                  <option key={account.tag} value={account.tag}>
-                    {account.name ?? account.tag}
-                    {account.townHall ? ` · TH${account.townHall}` : ''}
-                  </option>
+                {levels.map((level) => (
+                  <option key={level} value={level}>Town Hall {level}</option>
                 ))}
               </select>
             </div>
-          ) : null}
-
-          <div className="field" style={{ maxWidth: '18rem' }}>
-            <label htmlFor="th">Town Hall level</label>
-            <select
-              id="th"
-              className="select"
-              value={townHall}
-              onChange={(event) => {
-                setTownHall(Number(event.target.value))
-                setAccountTag('')
-              }}
-            >
-              {levels.map((level) => (
-                <option key={level} value={level}>Town Hall {level}</option>
-              ))}
-            </select>
           </div>
         </div>
 
         {loading && !data ? <LoadingBlock label="Loading clans" rows={3} /> : null}
 
         {data && !data.hasRule ? (
-          <div className="state" style={{ marginTop: 'var(--space-6)' }}>
-            <h2>The CWL team has not set this up yet.</h2>
-            <p>Ask in BAND and a leader will help you pick a clan.</p>
+          <div className="ws-notice" style={{ maxWidth: '680px' }}>
+            <div>
+              <strong>The CWL team has not set this up yet.</strong>
+              <div style={{ marginTop: '2px', color: 'var(--color-muted)' }}>Ask in BAND and a leader will help you pick a clan.</div>
+            </div>
           </div>
         ) : null}
 
         {data && data.hasRule && data.leagues.length === 0 ? (
-          <div className="state" style={{ marginTop: 'var(--space-6)' }}>
-            <h2>There is no CWL clan for Town Hall {townHall} right now.</h2>
-            <p>Ask in BAND.</p>
+          <div className="ws-notice" style={{ maxWidth: '680px' }}>
+            <div>
+              <strong>There is no CWL clan for Town Hall {townHall} right now.</strong>
+              <div style={{ marginTop: '2px', color: 'var(--color-muted)' }}>Ask in BAND.</div>
+            </div>
           </div>
         ) : null}
 
         {data && data.leagues.length > 0 ? (
-          <div className="stack" style={{ marginTop: 'var(--space-6)' }}>
+          <div className="stack" style={{ maxWidth: '680px' }}>
             {data.leagues.map((league) => (
-              <section key={league.league} className="card">
-                <h2 className="card-title">{leagueName(league.league)}</h2>
+              <section key={league.league} className="workspace-panel">
+                <div style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '10px' }}>
+                  {leagueName(league.league)}
+                </div>
                 {league.clans.length === 0 ? (
-                  <p className="card-text">
-                    No {leagueName(league.league)} clan is open right now. Check back soon, or ask in
-                    BAND.
+                  <p className="hint" style={{ margin: 0 }}>
+                    No {leagueName(league.league)} clan is open right now. Check back soon, or ask in BAND.
                   </p>
                 ) : (
-                  <div className="stack" style={{ marginTop: 'var(--space-3)' }}>
+                  <div className="hairline-list">
                     {league.clans.map((clan) => {
                       const free = Math.max(0, clan.spots - clan.filled)
                       return (
-                        <div key={clan.tag} className="row row--between">
+                        <div key={clan.tag} className="hairline-row row row--between">
                           <div>
                             <strong>{clan.name}</strong> <span className="tag">{clan.tag}</span>
-                            <p className="hint">{clan.filled}/{clan.spots} filled, {free} open</p>
+                            <div className="hint" style={{ marginTop: '2px' }}>
+                              <strong style={{ color: 'var(--ok-text)' }}>{free} open</strong> · {clan.filled}/{clan.spots} filled
+                            </div>
                           </div>
                           <a className="button button--small button--primary" href={clanLink(clan.tag)} rel="noopener noreferrer" target="_blank">
-                            Join
+                            Open in game
+                            <ExternalLink size={12} aria-hidden="true" />
                           </a>
                         </div>
                       )
@@ -451,6 +468,7 @@ export function WhichClanPage() {
 export function BasesPage() {
   const access = useMemberAccess()
   const { data, error, loading, reload } = useApi<{ links: BaseLink[] }>(access.allowed ? '/api/members/bases' : null)
+  const [copiedLevel, setCopiedLevel] = useState<number | null>(null)
   const state = useMembersState(error)
   const links = useMemo(() => data?.links ?? [], [data])
 
@@ -466,7 +484,7 @@ export function BasesPage() {
       <div className="page">
         <PageHeader
           title="FWA base links"
-          lede="Base layouts for each Town Hall, highest first. Only links that open in Clash of Clans are shown."
+          lede="Approved Farm War Alliance layouts for each Town Hall, highest first."
         />
 
         {loading && !data ? <LoadingBlock label="Loading base links" rows={4} /> : null}
@@ -475,14 +493,29 @@ export function BasesPage() {
         <div className="hairline-list">
           {links.map((link) => (
             <div key={link.level} className="hairline-row row row--between">
-              <div className="row">
-                <Swords size={16} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+              <div className="row" style={{ gap: '10px' }}>
+                <Swords size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                 <strong className="tabular">Town Hall {link.level}</strong>
               </div>
-              <a className="button button--primary button--small" href={link.url} rel="noopener noreferrer" target="_blank">
-                Open in game
-                <ExternalLink size={13} aria-hidden="true" />
-              </a>
+              <div className="row" style={{ gap: '8px' }}>
+                <button
+                  type="button"
+                  className="button button--small"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(link.url).then(() => {
+                      setCopiedLevel(link.level)
+                      window.setTimeout(() => setCopiedLevel((prev) => (prev === link.level ? null : prev)), 1800)
+                    })
+                  }}
+                >
+                  {copiedLevel === link.level ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                  {copiedLevel === link.level ? 'Copied' : 'Copy'}
+                </button>
+                <a className="button button--primary button--small" href={link.url} rel="noopener noreferrer" target="_blank">
+                  Open in game
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              </div>
             </div>
           ))}
         </div>

@@ -1,4 +1,4 @@
-import { Hammer, Info } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { AppLayout } from '../../components/AppLayout'
 import { RequireSession } from '../../components/gates'
 import { PageHeader, Pill } from '../../components/ui'
@@ -11,28 +11,25 @@ export function UpgradesPage() {
     <RequireSession>
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Your account" title="Upgrade tracker" lede="Paste a village export to see what each item can reach, and plan your builders.">
-            <div className="row"><Pill tone="muted">Waiting for the owner</Pill></div>
-          </PageHeader>
+          <PageHeader
+            title="Upgrade tracker"
+            lede="Paste a village export to plan builder schedules and remaining upgrades."
+            action={<Pill tone="muted">Coming soon</Pill>}
+          />
 
-          <div className="card card--glow">
-            <h2 className="card-title">
-              <Hammer size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
-              The tracker is not open yet
-            </h2>
-            <p className="card-text">
-              The tracker needs two decisions from the owner before code can be written: one real
-              village export to confirm the game&apos;s format, and an approved source for item
-              levels, costs and times. Both are waiting on the owner&apos;s decision.
+          <div className="workspace-panel" style={{ maxWidth: '640px' }}>
+            <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--color-text)', marginBottom: '6px' }}>
+              Tracker is waiting on game data setup
+            </div>
+            <p style={{ margin: '0 0 14px', color: 'var(--color-text-secondary)', fontSize: '13.5px', lineHeight: 1.6 }}>
+              Before this tool goes live, the owner is confirming the official village export format
+              and item level data source. No pasted export is ever stored or logged until the tracker
+              launches.
             </p>
-            <p className="card-text" style={{ marginTop: 'var(--space-3)' }}>
-              Until then, your linked accounts and their Town Hall levels are on your profile, and
-              the base links page has FWA layouts for each Town Hall.
-            </p>
-            <p className="hint" style={{ marginTop: 'var(--space-3)' }}>
-              <Info size={13} aria-hidden="true" /> No export you paste is ever stored or logged by a
-              half-built page.
-            </p>
+            <div className="row" style={{ gap: '8px' }}>
+              <Link to="/app/profile" className="button button--small">View linked accounts</Link>
+              <Link to="/bases" className="button button--small">Open base links</Link>
+            </div>
           </div>
         </div>
       </AppLayout>

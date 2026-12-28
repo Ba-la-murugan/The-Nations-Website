@@ -4,6 +4,7 @@ import { AlertTriangle, Fingerprint, KeyRound, LogOut, Plus, Star, Trash2 } from
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
 import { AppLayout } from '../../components/AppLayout'
+import { InlineClanBadge, LeagueIcon, ProviderIcon, TownHallBadge } from '../../components/BrandIcons'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { InlineSpinner, PageHeader, Pill } from '../../components/ui'
 import { useSession } from '../../lib/session'
@@ -16,7 +17,11 @@ type AccountsPayload = {
     tag: string
     name: string | null
     townHall: number | null
+    clanTag?: string | null
     clanName: string | null
+    clanBadgeUrl?: string | null
+    leagueName?: string | null
+    leagueIconUrl?: string | null
     rank: string | null
     primary: boolean
     provenAt: string
@@ -219,19 +224,21 @@ export function ProfilePage() {
 
         {message ? (
           <div
-            className={message.tone === 'error' ? 'state state--error' : 'workspace-panel'}
+            className={`ws-notice ${message.tone === 'error' ? 'ws-notice--error' : 'ws-notice--ok'}`}
             role={message.tone === 'error' ? 'alert' : 'status'}
             style={{ marginBottom: '24px' }}
           >
-            <p style={{ margin: 0 }}>{message.text}</p>
-            {message.requestId ? <p className="hint" style={{ marginTop: '4px' }}>Request ID: {message.requestId}</p> : null}
+            <div>
+              <p style={{ margin: 0 }}>{message.text}</p>
+              {message.requestId ? <p className="hint" style={{ marginTop: '4px' }}>Request ID: {message.requestId}</p> : null}
+            </div>
           </div>
         ) : null}
 
         <section className="section" style={{ marginTop: 0 }}>
-          <div className="section-head" style={{ marginBottom: '12px' }}>
+          <div className="section-head">
             <div>
-              <h2 style={{ fontSize: '1.05rem' }}>Linked Clash accounts</h2>
+              <h2>Linked Clash accounts</h2>
               <p className="hint" style={{ marginTop: '2px' }}>
                 Your in-game API token is checked once to confirm ownership and is never stored.
               </p>
@@ -262,14 +269,31 @@ export function ProfilePage() {
                   (accounts.data?.accounts ?? []).map((account) => (
                     <tr key={account.tag}>
                       <td>
-                        <strong>{account.name ?? 'Unnamed account'}</strong>{' '}
-                        {account.primary ? <Pill tone="accent">Primary</Pill> : null}
+                        <div className="row" style={{ gap: '8px', alignItems: 'center' }}>
+                          <LeagueIcon name={account.leagueName} iconUrl={account.leagueIconUrl} size={22} />
+                          <div>
+                            <strong>{account.name ?? 'Unnamed account'}</strong>{' '}
+                            {account.primary ? <Pill tone="accent">Primary</Pill> : null}
+                            {account.leagueName ? (
+                              <div className="hint" style={{ fontSize: '11.5px', marginTop: '1px' }}>
+                                {account.leagueName}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
                       </td>
                       <td className="tag">{account.tag}</td>
-                      <td className="tabular">{account.townHall ? `TH${account.townHall}` : '-'}</td>
+                      <td className="tabular">
+                        <TownHallBadge level={account.townHall} />
+                      </td>
                       <td>
-                        {account.clanName ?? 'No clan'}
-                        {account.rank ? ` · ${account.rank}` : ''}
+                        <div className="row" style={{ gap: '7px', alignItems: 'center' }}>
+                          <InlineClanBadge name={account.clanName} badgeUrl={account.clanBadgeUrl} size={22} />
+                          <span>
+                            {account.clanName ?? 'No clan'}
+                            {account.rank ? ` · ${account.rank}` : ''}
+                          </span>
+                        </div>
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div className="row" style={{ justifyContent: 'flex-end', gap: '6px' }}>
@@ -286,7 +310,7 @@ export function ProfilePage() {
                           ) : null}
                           <button
                             type="button"
-                            className="button button--danger button--small"
+                            className="button button--ghost-danger button--small"
                             onClick={() =>
                               setPendingAction({
                                 title: `Unlink ${account.name ?? account.tag}?`,
@@ -350,9 +374,9 @@ export function ProfilePage() {
         </section>
 
         <section className="section">
-          <div className="section-head" style={{ marginBottom: '10px' }}>
+          <div className="section-head">
             <div>
-              <h2 style={{ fontSize: '1.05rem' }}>Sign-in methods</h2>
+              <h2>Sign-in methods</h2>
               <p className="hint" style={{ marginTop: '2px' }}>
                 Keep at least one login method connected so you never lose access.
               </p>
@@ -366,10 +390,15 @@ export function ProfilePage() {
           <div className="hairline-list">
             {(logins.data?.logins ?? []).map((login) => (
               <div key={login.provider} className="hairline-row row row--between">
-                <div>
-                  <strong style={{ textTransform: 'capitalize' }}>{login.provider}</strong>
-                  <div className="hint" style={{ marginTop: '2px' }}>
-                    Connected since {formatDate(login.createdAt)}
+                <div className="row" style={{ gap: '12px', alignItems: 'center' }}>
+                  <ProviderIcon provider={login.provider} />
+                  <div>
+                    <strong style={{ textTransform: 'capitalize' }}>
+                      {login.provider === 'band' ? 'BAND' : login.provider}
+                    </strong>
+                    <div className="hint" style={{ marginTop: '2px' }}>
+                      Connected since {formatDate(login.createdAt)}
+                    </div>
                   </div>
                 </div>
                 <button
@@ -431,9 +460,9 @@ export function ProfilePage() {
         </section>
 
         <section className="section">
-          <div className="section-head" style={{ marginBottom: '10px' }}>
+          <div className="section-head">
             <div>
-              <h2 style={{ fontSize: '1.05rem' }}>Passkeys</h2>
+              <h2>Passkeys</h2>
               <p className="hint" style={{ marginTop: '2px' }}>
                 Sign in quickly using your device biometrics (Windows Hello, Face ID, Touch ID) or a security key.
               </p>
@@ -458,7 +487,7 @@ export function ProfilePage() {
                   </div>
                   <button
                     type="button"
-                    className="button button--danger button--small"
+                    className="button button--ghost-danger button--small"
                     onClick={() =>
                       setPendingAction({
                         title: `Remove passkey “${item.label}”?`,
@@ -538,7 +567,7 @@ export function ProfilePage() {
                 style={{
                   marginTop: '14px',
                   paddingTop: '14px',
-                  borderTop: '1px solid var(--color-red-border)',
+                  borderTop: '1px solid var(--danger-border)',
                   flexWrap: 'wrap',
                   gap: '8px',
                 }}

@@ -5,7 +5,7 @@ import { AppLayout } from '../../components/AppLayout'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireSession } from '../../components/gates'
 import { MarkdownEditor } from '../../components/MarkdownEditor'
-import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
+import { ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { formatDateTime, timeAgo } from '../../lib/format'
@@ -154,37 +154,41 @@ export function HelpListPage() {
     <RequireSession>
       <AppLayout>
         <div className="page">
-          <PageHeader eyebrow="Help Desk" title="Your posts" lede="Ask the leaders a question. Only you and the admins can read a thread.">
-            <div className="row">
+          <PageHeader
+            title="Help Desk"
+            lede="Private text-only threads between you and the admins."
+            action={
               <button type="button" className="button button--primary" onClick={() => setWriting((value) => !value)}>
-                <Plus size={16} aria-hidden="true" />
-                New post
+                <Plus size={14} aria-hidden="true" />
+                {writing ? 'Cancel' : 'New post'}
               </button>
-            </div>
-          </PageHeader>
+            }
+          />
 
           {writing ? (
-            <form className="card stack" onSubmit={submit} style={{ marginBottom: 'var(--space-6)' }}>
-              <h2 className="card-title">New post</h2>
+            <form className="workspace-panel stack" onSubmit={submit} style={{ marginBottom: '20px' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>New Help Desk post</div>
               <MarkdownEditor value={body} onChange={setBody} id="new-help-post" />
-              {error ? <p className="hint" role="alert" style={{ color: 'var(--color-red-text)' }}>{error.message}</p> : null}
-              <div className="row">
-                <button type="submit" className="button button--primary" disabled={busy || body.trim().length === 0}>
-                  {busy ? 'Posting' : 'Post'}
-                </button>
-                <button type="button" className="button" onClick={() => { setWriting(false); setBody('') }}>
+              {error ? <div className="ws-notice ws-notice--error" role="alert">{error.message}</div> : null}
+              <div className="row" style={{ justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="button button--small" onClick={() => { setWriting(false); setBody('') }}>
                   Cancel
+                </button>
+                <button type="submit" className="button button--primary button--small" disabled={busy || body.trim().length === 0}>
+                  {busy ? 'Posting…' : 'Submit post'}
                 </button>
               </div>
             </form>
           ) : null}
 
-          <div className="row" style={{ marginBottom: 'var(--space-4)' }}>
+          <div className="ws-tabs" role="tablist" aria-label="Filter Help Desk posts">
             {(['open', 'closed'] as const).map((value) => (
               <button
                 key={value}
                 type="button"
-                className={`button button--small${state === value ? ' button--primary' : ''}`}
+                role="tab"
+                className="ws-tab"
+                aria-selected={state === value}
                 onClick={() => { setState(value); setPage(1) }}
               >
                 {value === 'open' ? 'Open' : 'Closed'}
@@ -195,28 +199,32 @@ export function HelpListPage() {
           {list.loading && !list.data ? <LoadingBlock label="Loading your posts" rows={3} /> : null}
           {list.error ? <ErrorState error={list.error} onRetry={list.reload} /> : null}
           {list.data && list.data.items.length === 0 ? (
-            <EmptyState title="Nothing here yet.">Write a post when you need help.</EmptyState>
+            <div className="workspace-panel" style={{ textAlign: 'center', padding: '28px' }}>
+              <div style={{ fontWeight: 600 }}>No {state} threads</div>
+              <p className="hint" style={{ margin: '6px 0 0' }}>Start a new post above whenever you need a hand from the admins.</p>
+            </div>
           ) : null}
 
-          <div className="stack">
-            {(list.data?.items ?? []).map((post) => (
-              <Link key={post.id} to={`/app/help/${post.number}`} className="card card--interactive">
-                <div className="row row--between" style={{ alignItems: 'baseline' }}>
-                  <h2 className="card-title" style={{ margin: 0 }}>#{post.number}</h2>
+          {(list.data?.items ?? []).length > 0 ? (
+            <div className="hairline-list">
+              {(list.data?.items ?? []).map((post) => (
+                <Link key={post.id} to={`/app/help/${post.number}`} className="hairline-row-link">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                      #{post.number} {firstLine(post.body) || 'Empty post'}
+                    </div>
+                    <div style={{ fontSize: '12.5px', color: 'var(--color-muted)', marginTop: '2px' }}>
+                      {post.commentCount} {post.commentCount === 1 ? 'reply' : 'replies'} · Opened {formatDateTime(post.createdAt)}
+                    </div>
+                  </div>
                   <StateBadge state={post.state} />
-                </div>
-                <p className="card-text" style={{ marginTop: 'var(--space-2)' }}>
-                  {firstLine(post.body) || 'Empty post'}
-                </p>
-                <p className="hint" style={{ marginTop: 'var(--space-2)' }}>
-                  {timeAgo(post.createdAt)} · {post.commentCount} comment{post.commentCount === 1 ? '' : 's'}
-                </p>
-              </Link>
-            ))}
-          </div>
+                </Link>
+              ))}
+            </div>
+          ) : null}
 
-          {list.data ? (
-            <div className="row row--between" style={{ marginTop: 'var(--space-6)' }}>
+          {list.data && (page > 1 || list.data.hasMore) ? (
+            <div className="row row--between" style={{ marginTop: '16px' }}>
               <button type="button" className="button button--small" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1}>Newer</button>
               <span className="hint">Page {page}</span>
               <button type="button" className="button button--small" onClick={() => setPage((value) => value + 1)} disabled={!list.data.hasMore}>Older</button>
@@ -314,30 +322,32 @@ export function HelpThreadPage() {
   return (
     <AppLayout>
       <div className="page">
-        <Link to="/app/help" className="button button--ghost button--small"><ArrowLeft size={15} aria-hidden="true" />Your posts</Link>
-
-        <div className="row row--between" style={{ margin: 'var(--space-4) 0 var(--space-6)' }}>
-          <div className="row" style={{ gap: 'var(--space-3)' }}>
-            <h1>Post #{data.number}</h1>
-            <StateBadge state={data.state} />
-          </div>
-          <div className="row">
-            {isAdmin ? <Pill tone="muted">Admin view</Pill> : null}
-            {isAdmin ? (
-              data.state === 'open' ? (
-                <button type="button" className="button button--small" onClick={() => setConfirmClose(true)} disabled={busy}>
-                  <Lock size={14} aria-hidden="true" /> Close
-                </button>
-              ) : (
-                <button type="button" className="button button--small" onClick={() => void setState('open')} disabled={busy}>
-                  <Unlock size={14} aria-hidden="true" /> Reopen
-                </button>
-              )
-            ) : null}
-          </div>
+        <div style={{ marginBottom: '12px' }}>
+          <Link to="/app/help" className="button button--ghost button--small"><ArrowLeft size={14} aria-hidden="true" />Back to Help Desk</Link>
         </div>
 
-        {error ? <p className="hint" role="alert" style={{ color: 'var(--color-red-text)', marginBottom: 'var(--space-3)' }}>{error.message}</p> : null}
+        <PageHeader
+          title={`#${data.number} ${firstLine(data.body) || 'Help thread'}`}
+          lede={`Private thread · Visible only to you and the admins · Opened ${formatDateTime(data.createdAt)}`}
+          action={
+            <div className="row" style={{ gap: '8px' }}>
+              <StateBadge state={data.state} />
+              {isAdmin ? (
+                data.state === 'open' ? (
+                  <button type="button" className="button button--small" onClick={() => setConfirmClose(true)} disabled={busy}>
+                    <Lock size={13} aria-hidden="true" /> Close thread
+                  </button>
+                ) : (
+                  <button type="button" className="button button--small" onClick={() => void setState('open')} disabled={busy}>
+                    <Unlock size={13} aria-hidden="true" /> Reopen thread
+                  </button>
+                )
+              ) : null}
+            </div>
+          }
+        />
+
+        {error ? <div className="ws-notice ws-notice--error" role="alert" style={{ marginBottom: '16px' }}>{error.message}</div> : null}
 
         <div className="stack">
           <article className="card">
@@ -403,12 +413,15 @@ export function HelpThreadPage() {
           )}
         </div>
 
-        <form className="card stack" style={{ marginTop: 'var(--space-6)' }} onSubmit={addComment}>
-          <h2 className="card-title"><MessageSquare size={16} aria-hidden="true" />Add a comment</h2>
+        <form className="workspace-panel stack" style={{ marginTop: '20px' }} onSubmit={addComment}>
+          <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <MessageSquare size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+            Add a reply
+          </div>
           <MarkdownEditor value={comment} onChange={setComment} id="new-help-comment" minHeight="8rem" label="Your comment" />
-          <div className="row">
-            <button type="submit" className="button button--primary" disabled={busy || comment.trim().length === 0}>Comment</button>
-            {data.state === 'closed' ? <span className="hint">A closed post still takes comments.</span> : null}
+          <div className="row row--between">
+            {data.state === 'closed' ? <span className="hint">A closed post still takes comments.</span> : <span />}
+            <button type="submit" className="button button--primary button--small" disabled={busy || comment.trim().length === 0}>Send reply</button>
           </div>
         </form>
       </div>

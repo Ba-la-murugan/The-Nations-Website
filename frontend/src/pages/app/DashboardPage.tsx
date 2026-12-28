@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
+import { Bell, MessageSquare, Shield, Swords, User } from 'lucide-react'
 import { EmptyState, LoadingBlock, PageHeader } from '../../components/ui'
 import { AppLayout } from '../../components/AppLayout'
+import { InlineClanBadge, LeagueIcon, TownHallBadge } from '../../components/BrandIcons'
 import { RequireSession } from '../../components/gates'
 import { InstallPrompt } from '../../components/InstallPrompt'
 import { useSession } from '../../lib/session'
@@ -10,7 +12,16 @@ import type { Board, PulsePage } from '../../lib/types'
 import { linkifyText } from '../PulsePage'
 
 type AccountsSummary = {
-  accounts: { tag: string; name: string | null; townHall: number | null; primary: boolean }[]
+  accounts: {
+    tag: string
+    name: string | null
+    townHall: number | null
+    clanName?: string | null
+    clanBadgeUrl?: string | null
+    leagueName?: string | null
+    leagueIconUrl?: string | null
+    primary: boolean
+  }[]
 }
 
 export function DashboardPage() {
@@ -42,15 +53,15 @@ function DashboardContent() {
 
   const quickRows = isMember
     ? [
-        { to: '/cwl', title: 'CWL board', desc: 'See which monthly throwaway CWL clans are open', action: 'Open board' },
-        { to: '/bases', title: 'Base links', desc: 'Approved FWA war layouts grouped by Town Hall level', action: 'View bases' },
-        { to: '/app/profile', title: 'Profile & linked accounts', desc: 'Manage Clash tags, Google/BAND/Discord logins, and passkeys', action: 'Manage' },
-        { to: '/app/help', title: 'Help Desk', desc: 'Private threads between you and the admins', action: 'Open' },
+        { to: '/cwl', icon: Swords, title: 'CWL board', desc: 'See which monthly throwaway CWL clans are open', action: 'Open board' },
+        { to: '/bases', icon: Shield, title: 'Base links', desc: 'Approved FWA war layouts grouped by Town Hall level', action: 'View bases' },
+        { to: '/app/profile', icon: User, title: 'Profile & linked accounts', desc: 'Manage Clash tags, Google/BAND/Discord logins, and passkeys', action: 'Manage' },
+        { to: '/app/help', icon: MessageSquare, title: 'Help Desk', desc: 'Private threads between you and the admins', action: 'Open' },
       ]
     : [
-        { to: '/app/profile', title: 'Link your Clash account', desc: 'Verify your player tag with an in-game API token to unlock member pages', action: 'Link now' },
-        { to: '/app/notifications', title: 'Notifications', desc: 'Configure browser push alerts and notification categories', action: 'Configure' },
-        { to: '/app/help', title: 'Help Desk', desc: 'Ask a leader or admin a question in a private thread', action: 'Ask' },
+        { to: '/app/profile', icon: User, title: 'Link your Clash account', desc: 'Verify your player tag with an in-game API token to unlock member pages', action: 'Link now' },
+        { to: '/app/notifications', icon: Bell, title: 'Notifications', desc: 'Configure browser push alerts and notification categories', action: 'Configure' },
+        { to: '/app/help', icon: MessageSquare, title: 'Help Desk', desc: 'Ask a leader or admin a question in a private thread', action: 'Ask' },
       ]
 
   return (
@@ -60,17 +71,17 @@ function DashboardContent() {
           title={`Welcome back, ${name}`}
           lede={welcomeLede}
           action={
-            <div className="row">
+            <div className="row" style={{ gap: '8px' }}>
               {isMember ? (
-                <Link to="/cwl" className="button button--primary button--small">
+                <Link to="/cwl" className="button button--primary">
                   Open CWL board
                 </Link>
               ) : (
-                <Link to="/app/profile" className="button button--primary button--small">
+                <Link to="/app/profile" className="button button--primary">
                   Link Clash account
                 </Link>
               )}
-              <Link to="/app/help" className="button button--small">
+              <Link to="/app/help" className="button">
                 New Help post
               </Link>
             </div>
@@ -83,10 +94,17 @@ function DashboardContent() {
             <span className="stat-strip-v2__val">
               {accounts.loading && !accounts.data ? '…' : linkedList.length}
             </span>
-            <span className="stat-strip-v2__sub">
-              {primaryAccount
-                ? `Primary: ${primaryAccount.name ?? primaryAccount.tag}${primaryAccount.townHall ? ` (TH${primaryAccount.townHall})` : ''}`
-                : 'Link on Profile to verify'}
+            <span className="stat-strip-v2__sub" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {primaryAccount ? (
+                <>
+                  <LeagueIcon name={primaryAccount.leagueName} iconUrl={primaryAccount.leagueIconUrl} size={18} />
+                  <InlineClanBadge name={primaryAccount.clanName} badgeUrl={primaryAccount.clanBadgeUrl} size={18} />
+                  <span>{primaryAccount.name ?? primaryAccount.tag}</span>
+                  <TownHallBadge level={primaryAccount.townHall} />
+                </>
+              ) : (
+                'Link on Profile to verify'
+              )}
             </span>
           </Link>
 
@@ -110,32 +128,40 @@ function DashboardContent() {
         </div>
 
         <section className="section" style={{ marginTop: 0 }}>
-          <div className="section-head" style={{ marginBottom: '10px' }}>
-            <h2 style={{ fontSize: '1.05rem' }}>Quick access</h2>
+          <div className="section-head">
+            <h2>Quick access</h2>
           </div>
           <div className="hairline-list">
-            {quickRows.map((row) => (
-              <Link key={row.to} to={row.to} className="hairline-row-link">
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--color-text)' }}>
-                    {row.title}
+            {quickRows.map((row) => {
+              const Icon = row.icon
+              return (
+                <Link key={row.to} to={row.to} className="hairline-row-link" style={{ alignItems: 'center' }}>
+                  <div className="row" style={{ gap: '12px', alignItems: 'center', minWidth: 0 }}>
+                    <span className="quick-row-icon" aria-hidden="true">
+                      <Icon size={16} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--color-text)' }}>
+                        {row.title}
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--color-muted)', marginTop: '2px' }}>
+                        {row.desc}
+                      </div>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--color-muted)', marginTop: '2px' }}>
-                    {row.desc}
-                  </div>
-                </div>
-                <span style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--color-accent-strong)', whiteSpace: 'nowrap' }}>
-                  {row.action} →
-                </span>
-              </Link>
-            ))}
+                  <span style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--color-accent-strong)', whiteSpace: 'nowrap' }}>
+                    {row.action} →
+                  </span>
+                </Link>
+              )
+            })}
           </div>
         </section>
 
         <section className="section">
-          <div className="section-head" style={{ marginBottom: '10px' }}>
+          <div className="section-head">
             <div>
-              <h2 style={{ fontSize: '1.05rem' }}>Latest from The Pulse</h2>
+              <h2>Latest from The Pulse</h2>
               <p className="hint" style={{ marginTop: '2px' }}>Times shown in your local timezone.</p>
             </div>
             <Link to="/pulse" className="button button--small">All news</Link>
