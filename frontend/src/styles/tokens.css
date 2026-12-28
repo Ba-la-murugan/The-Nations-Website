@@ -155,30 +155,40 @@
 }
 
 :root {
-  /* Unified Type Scale — Inter across all public, docs, and dashboard pages */
+  /* Unified Type Scale — Inter across all public, docs, and dashboard pages.
+     Strict 3-weight system: Medium (500), Semibold (600), Bold (700) only. */
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --text-body: 0.9375rem;         /* 15px */
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --text-label: 0.75rem;          /* 12px — badges, tags, micro-labels */
+  --text-small: 0.8125rem;        /* 13px — hints, timestamps, labels, table headers */
+  --leading-small: 1.25rem;       /* 20px */
+  --text-ui: 0.875rem;            /* 14px — nav, buttons, sidebar, footer, tables, card copy */
+  --text-body: 0.9375rem;         /* 15px — prose, inputs, primary row titles */
   --leading-body: 1.5rem;         /* 24px */
   --text-body-lg: 0.9375rem;      /* 15px */
   --leading-paragraph: 1.625rem;  /* 26px */
-  --text-page-title: 1.75rem;     /* 28px */
-  --leading-page-title: 2.2rem;   /* 35px */
-  --text-page-title-sm: 1.5rem;   /* 24px */
-  --text-section: 1.1875rem;      /* 19px */
-  --leading-section: 1.65rem;     /* 26px */
-  --text-subsection: 1rem;        /* 16px */
+  --text-subsection: 1rem;        /* 16px — h3, card/panel titles, brand */
   --leading-subsection: 1.45rem;  /* 23px */
-  --text-card-title: 0.9375rem;   /* 15px */
-  --text-card: 0.875rem;          /* 14px */
-  --text-small: 0.8125rem;        /* 13px */
-  --leading-small: 1.25rem;       /* 20px */
-  --text-footer: 0.875rem;        /* 14px */
+  --text-section: 1.25rem;        /* 20px — h2 section headings */
+  --leading-section: 1.7rem;      /* 27px */
+  --text-stat: 1.5rem;            /* 24px — KPI / summary numbers */
+  --text-page-title-sm: 1.5rem;   /* 24px — h1 on mobile */
+  --text-page-title: 1.75rem;     /* 28px — h1 on desktop */
+  --leading-page-title: 2.2rem;   /* 35px */
+  --text-landing: 3.5rem;         /* 56px — landing hero display title */
+
+  /* Semantic aliases mapped cleanly to the core scale */
+  --text-card-title: var(--text-body);
+  --text-card: var(--text-ui);
+  --text-footer: var(--text-ui);
   --leading-footer: 1.45rem;
-  --text-landing: 3.5rem;
-  --text-label: 0.75rem;          /* 12px */
-  --text-nav: 0.875rem;           /* 14px */
-  --text-button: 0.875rem;        /* 14px */
-  --text-docs-search: 0.8125rem;  /* 13px */
+  --text-nav: var(--text-ui);
+  --text-button: var(--text-ui);
+  --text-button-sm: var(--text-small);
+  --text-docs-search: var(--text-small);
 
   /* Spacing */
   --space-1: 0.25rem;
