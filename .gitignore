@@ -6,7 +6,7 @@ INSTRUCTIONS.md
 dev docs/
 legacy/
 notes/
-artifacts/
+.artifacts/
 
 # Secrets and keys
 .env
