@@ -26,6 +26,9 @@ export type PlayerInfo = {
   townHall: number
   clanTag: string | null
   clanName: string | null
+  clanBadgeUrl?: string | null
+  leagueName?: string | null
+  leagueIconUrl?: string | null
   role: string | null
 }
 
@@ -170,16 +173,30 @@ export function parseClanMembers(value: unknown): ClanMembers | null {
   return { name, members: members.slice(0, 50) }
 }
 
-export function parsePlayer(value: unknown): PlayerInfo | null {  if (!isRecord(value)) return null
+export function parsePlayer(value: unknown): PlayerInfo | null {
+  if (!isRecord(value)) return null
 
   const tag = typeof value.tag === 'string' ? value.tag.toUpperCase().replace(/^#?/, '#') : ''
   const name = clean(value.name, 40)
   const townHall = numberIn(value.townHallLevel, 1, 100)
+  const clanBadgeUrls = isRecord(value.clan) && isRecord(value.clan.badgeUrls) ? value.clan.badgeUrls : null
   const clan = isRecord(value.clan)
     ? {
         tag: typeof value.clan.tag === 'string' ? value.clan.tag.toUpperCase().replace(/^#?/, '#') : null,
         name: clean(value.clan.name, 40),
+        badgeUrl: clanBadgeUrls
+          ? safeBadgeUrl(clanBadgeUrls.small) ?? safeBadgeUrl(clanBadgeUrls.medium) ?? safeBadgeUrl(clanBadgeUrls.large)
+          : null,
       }
+    : null
+
+  const leagueTier = isRecord(value.leagueTier) ? value.leagueTier : null
+  const league = isRecord(value.league) ? value.league : null
+  const leagueSource = leagueTier ?? league
+  const leagueIcons = leagueSource && isRecord(leagueSource.iconUrls) ? leagueSource.iconUrls : null
+  const leagueName = leagueSource ? clean(leagueSource.name, 40) : null
+  const leagueIconUrl = leagueIcons
+    ? safeBadgeUrl(leagueIcons.small) ?? safeBadgeUrl(leagueIcons.tiny) ?? safeBadgeUrl(leagueIcons.medium) ?? safeBadgeUrl(leagueIcons.large)
     : null
 
   if (!TAG.test(tag) || !name || townHall === null) return null
@@ -190,6 +207,9 @@ export function parsePlayer(value: unknown): PlayerInfo | null {  if (!isRecord(
     townHall,
     clanTag: clan?.tag && TAG.test(clan.tag) ? clan.tag : null,
     clanName: clan?.name ?? null,
+    clanBadgeUrl: clan?.badgeUrl ?? null,
+    leagueName,
+    leagueIconUrl,
     role: typeof value.role === 'string' ? value.role.slice(0, 20) : null,
   }
 }

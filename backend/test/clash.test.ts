@@ -94,13 +94,21 @@ test('a war log leaves out entries that are not regular wars', () => {
   expect(log[0]).toMatchObject({ result: 'win', stars: 45, opponentName: 'Rivals' })
 })
 
-test('a player answer includes the clan and rank used by the levels', () => {
+test('a player answer includes the clan, rank, and safe Clash icon URLs', () => {
   expect(
     parsePlayer({
       tag: '#2089PYQ0R',
       name: 'Ada',
       townHallLevel: 16,
-      clan: { tag: '#QPGPQ0RP', name: 'Blast' },
+      clan: {
+        tag: '#QPGPQ0RP',
+        name: 'Blast',
+        badgeUrls: { small: 'https://api-assets.clashofclans.com/badges/70/test.png' },
+      },
+      league: {
+        name: 'Titan League I',
+        iconUrls: { small: 'https://api-assets.clashofclans.com/leagues/72/titan.png' },
+      },
       role: 'coLeader',
     }),
   ).toEqual({
@@ -109,7 +117,32 @@ test('a player answer includes the clan and rank used by the levels', () => {
     townHall: 16,
     clanTag: '#QPGPQ0RP',
     clanName: 'Blast',
+    clanBadgeUrl: 'https://api-assets.clashofclans.com/badges/70/test.png',
+    leagueName: 'Titan League I',
+    leagueIconUrl: 'https://api-assets.clashofclans.com/leagues/72/titan.png',
     role: 'coLeader',
+  })
+
+  expect(
+    parsePlayer({
+      tag: '#2089PYQ0R',
+      name: 'Ada',
+      townHallLevel: 16,
+      clan: {
+        tag: '#QPGPQ0RP',
+        name: 'Blast',
+        badgeUrls: { small: 'https://evil.example/badge.png' },
+      },
+      league: {
+        name: 'Titan League I',
+        iconUrls: { small: 'javascript:alert(1)' },
+      },
+      role: 'coLeader',
+    }),
+  ).toMatchObject({
+    clanBadgeUrl: null,
+    leagueName: 'Titan League I',
+    leagueIconUrl: null,
   })
 })
 

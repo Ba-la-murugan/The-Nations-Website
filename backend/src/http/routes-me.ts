@@ -20,6 +20,15 @@ import {
   startPasskeyRegistration,
 } from '../auth/passkeys.ts'
 import { pathParam } from './params.ts'
+import { isFresh, readCache, writeCache } from '../data/cache.ts'
+
+const PLAYER_ICON_TTL = 10 * 60 * 1000
+
+type PlayerMeta = {
+  clanBadgeUrl: string | null
+  leagueName: string | null
+  leagueIconUrl: string | null
+}
 
 const KINDS = ['cwl-open', 'announcement', 'role', 'upgrade', 'help'] as const
 
@@ -40,6 +49,7 @@ type AccountRow = {
   tag: string
   name: string | null
   town_hall: number | null
+  clan_tag: string | null
   clan_name: string | null
   rank: string | null
   primary_account: boolean
@@ -257,22 +267,51 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const viewer = c.get('viewer')!
 
     const result = await pool.query<AccountRow>(
-      `SELECT tag, name, town_hall, clan_name, rank, primary_account, proven_at
+      `SELECT tag, name, town_hall, clan_tag, clan_name, rank, primary_account, proven_at
          FROM clash_accounts WHERE person_id = $1 ORDER BY primary_account DESC, proven_at`,
       [viewer.personId],
     )
 
-    return c.json({
-      accounts: result.rows.map((row) => ({
-        tag: row.tag,
-        name: row.name,
-        townHall: row.town_hall,
-        clanName: row.clan_name,
-        rank: row.rank,
-        primary: row.primary_account,
-        provenAt: new Date(row.proven_at).toISOString(),
-      })),
-    })
+    const now = services.now()
+    const enriched = await Promise.all(
+      result.rows.map(async (row) => {
+        let meta: PlayerMeta = { clanBadgeUrl: null, leagueName: null, leagueIconUrl: null }
+        if (services.clash) {
+          const cacheKey = `player-icons:${row.tag}`
+          const cached = await readCache<PlayerMeta>(pool, cacheKey).catch(() => null)
+          if (cached && isFresh(cached.fetchedAt, PLAYER_ICON_TTL, now)) {
+            meta = cached.value
+          } else {
+            const live = await services.clash.getPlayer(row.tag).catch(() => null)
+            if (live) {
+              meta = {
+                clanBadgeUrl: live.clanBadgeUrl ?? null,
+                leagueName: live.leagueName ?? null,
+                leagueIconUrl: live.leagueIconUrl ?? null,
+              }
+              await writeCache(pool, cacheKey, meta).catch(() => undefined)
+            } else if (cached) {
+              meta = cached.value
+            }
+          }
+        }
+        return {
+          tag: row.tag,
+          name: row.name,
+          townHall: row.town_hall,
+          clanTag: row.clan_tag,
+          clanName: row.clan_name,
+          clanBadgeUrl: meta.clanBadgeUrl,
+          leagueName: meta.leagueName,
+          leagueIconUrl: meta.leagueIconUrl,
+          rank: row.rank,
+          primary: row.primary_account,
+          provenAt: new Date(row.proven_at).toISOString(),
+        }
+      }),
+    )
+
+    return c.json({ accounts: enriched })
   })
 
   defineRoute(app, 'POST', '/api/me/accounts', async (c) => {
