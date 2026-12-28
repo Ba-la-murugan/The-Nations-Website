@@ -155,29 +155,30 @@
 }
 
 :root {
-  /* Type scale (SHARED_LOOK.md, DESIGN.md) */
+  /* Unified Type Scale — Inter across all public, docs, and dashboard pages */
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --text-body: 1rem;
-  --leading-body: 1.5rem;
-  --text-body-lg: 1rem;
-  --leading-paragraph: 1.75rem;
-  --text-page-title: 2rem;
-  --leading-page-title: 2.5rem;
-  --text-page-title-sm: 1.75rem;
-  --text-section: 1.5rem;
-  --leading-section: 2rem;
-  --text-subsection: 1.25rem;
-  --leading-subsection: 1.75rem;
-  --text-card-title: 1rem;
-  --text-card: 0.875rem;
-  --text-small: 0.75rem;
-  --leading-small: 1.125rem;
-  --text-footer: 0.875rem;
-  --leading-footer: 1.5rem;
+  --text-body: 0.9375rem;         /* 15px */
+  --leading-body: 1.5rem;         /* 24px */
+  --text-body-lg: 0.9375rem;      /* 15px */
+  --leading-paragraph: 1.625rem;  /* 26px */
+  --text-page-title: 1.75rem;     /* 28px */
+  --leading-page-title: 2.2rem;   /* 35px */
+  --text-page-title-sm: 1.5rem;   /* 24px */
+  --text-section: 1.1875rem;      /* 19px */
+  --leading-section: 1.65rem;     /* 26px */
+  --text-subsection: 1rem;        /* 16px */
+  --leading-subsection: 1.45rem;  /* 23px */
+  --text-card-title: 0.9375rem;   /* 15px */
+  --text-card: 0.875rem;          /* 14px */
+  --text-small: 0.8125rem;        /* 13px */
+  --leading-small: 1.25rem;       /* 20px */
+  --text-footer: 0.875rem;        /* 14px */
+  --leading-footer: 1.45rem;
   --text-landing: 3.5rem;
-  --text-label: 0.75rem;
-  --text-nav: 0.875rem;
-  --text-docs-search: 0.8125rem;
+  --text-label: 0.75rem;          /* 12px */
+  --text-nav: 0.875rem;           /* 14px */
+  --text-button: 0.875rem;        /* 14px */
+  --text-docs-search: 0.8125rem;  /* 13px */
 
   /* Spacing */
   --space-1: 0.25rem;

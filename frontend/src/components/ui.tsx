@@ -26,8 +26,8 @@ export function PageHeader({
     >
       <div className="section-head" style={{ marginBottom: 0 }}>
         <div className="stack" style={{ gap: 'var(--space-1)' }}>
-          <h1 style={{ fontSize: '1.5rem', lineHeight: 1.25 }}>{title}</h1>
-          {lede ? <p className="lede" style={{ fontSize: '0.9rem' }}>{lede}</p> : null}
+          <h1>{title}</h1>
+          {lede ? <p className="lede">{lede}</p> : null}
         </div>
         {action}
       </div>

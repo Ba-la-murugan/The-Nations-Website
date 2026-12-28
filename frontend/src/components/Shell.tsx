@@ -15,7 +15,7 @@ const NAV = [
   { to: '/about', label: 'About' },
 ]
 
-export const BAND_URL = 'https://band.us/n/a7a8b3E6ico8g'
+export const BAND_URL = 'https://www.band.us/band/64194847/'
 
 function BrandMark() {
   return (
@@ -55,6 +55,23 @@ function isWorkspacePath(pathname: string): boolean {
     pathname.startsWith('/cwl/') ||
     pathname === '/bases'
   )
+}
+
+function isDocsPath(pathname: string): boolean {
+  return (
+    pathname === '/rules' ||
+    pathname.startsWith('/rules/') ||
+    pathname === '/code' ||
+    pathname === '/terms' ||
+    pathname === '/privacy'
+  )
+}
+
+function isNavItemActive(itemTo: string, pathname: string): boolean {
+  if (pathname === itemTo || pathname.startsWith(`${itemTo}/`)) return true
+  if (itemTo === '/about' && pathname === '/fwa') return true
+  if (itemTo === '/rules' && (pathname === '/code' || pathname === '/terms' || pathname === '/privacy')) return true
+  return false
 }
 
 function userInitials(name: string | null | undefined): string {
@@ -117,15 +134,20 @@ export function Header() {
               </span>
               The Nations
             </Link>
-
-            <nav className="nav" aria-label="Main">
-              {NAV.map((item) => (
-                <NavLink key={item.to} to={item.to} className="nav__link">
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
           </div>
+
+          <nav className="nav" aria-label="Main">
+            {NAV.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="nav__link"
+                aria-current={isNavItemActive(item.to, pathname) ? 'page' : undefined}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
 
           <div className="top-bar__actions">
             {viewer?.loggedIn ? (
@@ -150,9 +172,18 @@ export function Header() {
                   className="user-chip top-bar__wide"
                   title="Open profile"
                 >
-                  <span className="avatar-sm" aria-hidden="true">
-                    {userInitials(viewer.displayName)}
-                  </span>
+                  {viewer.pictureUrl ? (
+                    <img
+                      src={viewer.pictureUrl}
+                      alt=""
+                      className="avatar-sm avatar-sm--img"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span className="avatar-sm" aria-hidden="true">
+                      {userInitials(viewer.displayName)}
+                    </span>
+                  )}
                   <span style={{ fontWeight: 600 }}>{viewer.displayName?.trim() || 'Clasher'}</span>
                 </Link>
                 <ThemeToggle />
@@ -303,9 +334,10 @@ export function Footer() {
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const inWorkspace = isWorkspacePath(pathname)
+  const inDocs = isDocsPath(pathname)
 
   return (
-    <div className={`shell${inWorkspace ? ' shell--workspace' : ''}`}>
+    <div className={`shell${inWorkspace ? ' shell--workspace' : ''}${inDocs ? ' shell--docs' : ''}`}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
@@ -313,7 +345,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main id="main" tabIndex={-1}>
         {children}
       </main>
-      {!inWorkspace ? (
+      {!inWorkspace && !inDocs ? (
         <>
           <Footer />
           <SupercellNotice />

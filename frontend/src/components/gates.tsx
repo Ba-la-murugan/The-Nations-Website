@@ -37,15 +37,17 @@ export function RequireSession({ children }: { children: ReactNode }) {
 export function MembersNotice() {
   return (
     <div className="page">
-      <div className="card card--glow" style={{ maxWidth: '42rem' }}>
-        <h1>This page is for members of The Nations.</h1>
-        <p className="lede" style={{ marginTop: 'var(--space-3)' }}>
-          Join one of our clans, log in, and link your Clash account.
+      <div className="workspace-panel" style={{ maxWidth: '560px' }}>
+        <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--color-text)', marginBottom: '6px' }}>
+          Link your Clash of Clans account to unlock this page
+        </div>
+        <p style={{ margin: '0 0 16px', color: 'var(--color-muted)', fontSize: '13.5px', lineHeight: 1.55 }}>
+          Join one of our six home clans, sign in, and link your player tag on your profile to unlock the CWL board, clan finder, and FWA base links.
         </p>
-        <div className="row">
+        <div className="row" style={{ gap: '8px' }}>
+          <Link className="button button--primary" to="/app/profile">Go to Profile</Link>
           <Link className="button" to="/clans">Our clans</Link>
           <Link className="button" to="/login">Log in</Link>
-          <Link className="button" to="/app/profile">Link an account</Link>
         </div>
       </div>
     </div>
