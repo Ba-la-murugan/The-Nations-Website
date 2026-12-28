@@ -17,22 +17,20 @@ export function clanLink(tag: string): string {
   )}`
 }
 
-const IST = 'Asia/Kolkata'
-
-// Times are kept in UTC and shown in IST (S18).
+// Times are kept in UTC and shown in each visitor's own local timezone.
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return 'Unknown time'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return 'Unknown time'
 
-  return `${new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: IST,
-  }).format(date)} IST`
+    timeZoneName: 'short',
+  }).format(date)
 }
 
 export function formatDate(iso: string | null | undefined): string {
@@ -40,11 +38,10 @@ export function formatDate(iso: string | null | undefined): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return 'Unknown date'
 
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
-    timeZone: IST,
   }).format(date)
 }
 
