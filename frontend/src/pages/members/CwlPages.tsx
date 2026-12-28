@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarClock, ExternalLink, RefreshCw, Shield, Swords } from 'lucide-react'
+import { ExternalLink, RefreshCw, Shield, Swords } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
 import { MembersNotice } from '../../components/gates'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
@@ -144,6 +144,8 @@ function Gate({ state, error, onRetry }: { state: 'members' | 'bot' | 'missing' 
 export function CwlBoardPage() {
   const access = useMemberAccess()
   const { data, error, loading, reload } = useApi<Board>(access.allowed ? '/api/members/board' : null)
+  const [filter, setFilter] = useState<'all' | 'open' | 'full' | 'started'>('all')
+  const [query, setQuery] = useState('')
   usePolling(reload, 60_000, Boolean(data))
   const state = useMembersState(error)
 
@@ -160,32 +162,39 @@ export function CwlBoardPage() {
     return state === 'members' && !access.loggedIn ? gate : <AppLayout>{gate}</AppLayout>
   }
 
+  const filteredRows = (data?.rows ?? []).filter((row) => {
+    if (filter !== 'all' && row.state !== filter) return false
+    const needle = query.trim().toLowerCase()
+    if (needle && !row.name.toLowerCase().includes(needle) && !row.tag.toLowerCase().includes(needle) && !leagueName(row.league).toLowerCase().includes(needle)) {
+      return false
+    }
+    return true
+  })
+
   return (
     <AppLayout>
       <div className="page">
         <PageHeader
           title="CWL board"
-          lede="Which home clans are open right now, straight from the Nations bot."
-        >
-          <div className="row">
-            <button type="button" className="button button--small" onClick={reload} disabled={loading}>
-              <RefreshCw size={14} aria-hidden="true" />
-              Refresh
-            </button>
-            {checkedAt ? (
-              <Pill tone={dead ? 'red' : 'muted'}>
-                <CalendarClock size={12} aria-hidden="true" />
-                {stale ? `Data from ${formatDateTime(checkedAt)}` : `Checked ${timeAgo(checkedAt)}`}
-              </Pill>
-            ) : null}
-          </div>
-        </PageHeader>
+          lede="Live roster openings across monthly throwaway CWL clans, straight from the Nations bot."
+          action={
+            <div className="row">
+              <Link to="/cwl/which-clan" className="button button--small">
+                Which clan fits me?
+              </Link>
+              <button type="button" className="button button--small" onClick={reload} disabled={loading}>
+                <RefreshCw size={14} aria-hidden="true" />
+                Refresh
+              </button>
+            </div>
+          }
+        />
 
         {dead ? (
-          <div className="card" role="status" style={{ marginBottom: 'var(--space-6)' }}>
-            <h2 className="card-title">The bot is not answering right now.</h2>
-            <p className="card-text">
-              The spots and join links are hidden until the bot answers again.
+          <div className="workspace-panel" role="status" style={{ marginBottom: '20px' }}>
+            <div style={{ fontWeight: 600 }}>The bot is not answering right now.</div>
+            <p className="hint" style={{ marginTop: '4px' }}>
+              Spots and join links are hidden until the bot answers again.
             </p>
           </div>
         ) : null}
@@ -194,57 +203,110 @@ export function CwlBoardPage() {
         {data && data.rows.length === 0 ? <EmptyState title="No CWL clans are listed yet." /> : null}
 
         {data && data.rows.length > 0 ? (
-          <div className="grid grid--2">
-            {data.rows.map((row) => {
-              const free = Math.max(0, row.spots - row.filled)
-              const showSpots = row.state === 'open' && !dead
+          <>
+            <div className="row row--between" style={{ marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+              <div className="row" style={{ gap: '6px' }}>
+                {(['all', 'open', 'full', 'started'] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="button button--small"
+                    style={
+                      filter === key
+                        ? { background: 'var(--accent-tint)', borderColor: 'var(--accent-border)', color: 'var(--color-accent-strong)' }
+                        : undefined
+                    }
+                    onClick={() => setFilter(key)}
+                  >
+                    {key === 'all' ? 'All' : key === 'open' ? 'Open' : key === 'full' ? 'Full' : 'Started'}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                className="input"
+                style={{ maxWidth: '240px', padding: '6px 10px' }}
+                placeholder="Filter by clan or league..."
+                aria-label="Filter CWL clans"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
 
-              return (
-                <article
-                  key={`${row.tag}-${row.month}`}
-                  className="card card--glow"
-                  style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
-                >
-                  <div className="row row--between">
-                    <h2 className="card-title" style={{ margin: 0 }}>{row.name}</h2>
-                    <Pill tone={STATE_TONE[row.state]}>{STATE_TEXT[row.state]}</Pill>
-                  </div>
-                  <p className="tag" style={{ marginTop: 'var(--space-2)' }}>{row.tag}</p>
-                  <p className="hint" style={{ marginTop: 'var(--space-2)' }}>
-                    {leagueName(row.league)} · {row.month}
-                  </p>
-                  {showSpots ? (
-                    <p className="card-text" style={{ marginTop: 'var(--space-2)' }}>
-                      {row.filled}/{row.spots} filled, {free} spot{free === 1 ? '' : 's'} open
-                    </p>
-                  ) : null}
-                  {row.state === 'started' ? (
-                    <p className="card-text" style={{ marginTop: 'var(--space-2)' }}>
-                      CWL started. Join only for your attacks.
-                    </p>
-                  ) : null}
-                  {showSpots ? (
-                    <a
-                      className="button button--primary"
-                      href={clanLink(row.tag)}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                      style={{ marginTop: 'auto', alignSelf: 'flex-start' }}
-                    >
-                      <Shield size={15} aria-hidden="true" />
-                      Join
-                      <ExternalLink size={13} aria-hidden="true" />
-                    </a>
-                  ) : null}
-                </article>
-              )
-            })}
-          </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Clan</th>
+                    <th>League</th>
+                    <th>Spots</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-muted)', padding: '24px' }}>
+                        No clans match your filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRows.map((row) => {
+                      const free = Math.max(0, row.spots - row.filled)
+                      const showSpots = row.state === 'open' && !dead
+
+                      return (
+                        <tr key={`${row.tag}-${row.month}`}>
+                          <td>
+                            <strong>{row.name}</strong>
+                            <div className="tag" style={{ fontSize: '0.78rem' }}>{row.tag}</div>
+                          </td>
+                          <td>
+                            {leagueName(row.league)}
+                            <div className="hint" style={{ fontSize: '0.76rem' }}>{row.month}</div>
+                          </td>
+                          <td className="tabular">
+                            {showSpots ? (
+                              <>
+                                <strong style={{ color: 'var(--color-green-text)' }}>{free} open</strong> / {row.spots}
+                              </>
+                            ) : (
+                              <span className="hint">{row.state === 'started' ? 'In progress' : '-'}</span>
+                            )}
+                          </td>
+                          <td>
+                            <Pill tone={STATE_TONE[row.state]}>{STATE_TEXT[row.state]}</Pill>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            {showSpots ? (
+                              <a
+                                className="button button--primary button--small"
+                                href={clanLink(row.tag)}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                              >
+                                <Shield size={13} aria-hidden="true" />
+                                Open in game
+                                <ExternalLink size={12} aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span className="hint">{row.state === 'started' ? 'Join for hits only' : '-'}</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : null}
 
-        <p className="hint" style={{ marginTop: 'var(--space-6)' }}>
-          The board asks for fresh data every minute while this page is open. Last check:{' '}
-          {checkedAt ? formatDateTime(checkedAt) : 'unknown'}.
+        <p className="hint" style={{ marginTop: '16px' }}>
+          Refreshes every minute while open.{' '}
+          {checkedAt ? (stale ? `Data from ${formatDateTime(checkedAt)}` : `Checked ${timeAgo(checkedAt)}`) : 'Last check: unknown'}.
         </p>
       </div>
     </AppLayout>
@@ -410,14 +472,14 @@ export function BasesPage() {
         {loading && !data ? <LoadingBlock label="Loading base links" rows={4} /> : null}
         {data && links.length === 0 ? <EmptyState title="No base links are set up yet." /> : null}
 
-        <div className="stack">
+        <div className="hairline-list">
           {links.map((link) => (
-            <div key={link.level} className="card row row--between">
+            <div key={link.level} className="hairline-row row row--between">
               <div className="row">
-                <Swords size={18} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-                <strong className="tabular">TH{link.level}</strong>
+                <Swords size={16} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+                <strong className="tabular">Town Hall {link.level}</strong>
               </div>
-              <a className="button button--small" href={link.url} rel="noopener noreferrer" target="_blank">
+              <a className="button button--primary button--small" href={link.url} rel="noopener noreferrer" target="_blank">
                 Open in game
                 <ExternalLink size={13} aria-hidden="true" />
               </a>

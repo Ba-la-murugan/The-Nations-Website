@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Fingerprint, KeyRound, LogOut, Plus, ShieldCheck, Star, Trash2, UserRound } from 'lucide-react'
+import { AlertTriangle, Fingerprint, KeyRound, LogOut, Plus, Star, Trash2 } from 'lucide-react'
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
 import { AppLayout } from '../../components/AppLayout'
@@ -9,7 +9,7 @@ import { InlineSpinner, PageHeader, Pill } from '../../components/ui'
 import { useSession } from '../../lib/session'
 import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
-import { formatDate, levelLabel, normaliseTag } from '../../lib/format'
+import { formatDate, normaliseTag } from '../../lib/format'
 
 type AccountsPayload = {
   accounts: {
@@ -206,39 +206,175 @@ export function ProfilePage() {
     <AppLayout>
       <div className="page">
         <PageHeader
-          eyebrow="Your account"
           title="Profile"
-          lede="Your logins, your proven Clash accounts and the level they give you."
-        >
-          <div className="row">
-            <Pill tone="accent">Level: {levelLabel(viewer?.level ?? 'guest')}</Pill>
-            {viewer?.recentLogin ? <Pill tone="green">Recent login</Pill> : <Pill tone="muted">Log in again for changes</Pill>}
-          </div>
-        </PageHeader>
+          lede="Manage your linked Clash of Clans accounts, sign-in methods, and passkeys."
+          action={
+            !viewer?.recentLogin ? (
+              <Link to={`/login?return=${encodeURIComponent('/app/profile')}`} className="button button--small">
+                Verify recent login
+              </Link>
+            ) : null
+          }
+        />
 
         {message ? (
-          <div className={message.tone === 'error' ? 'state state--error' : 'card'} role={message.tone === 'error' ? 'alert' : 'status'} style={{ marginBottom: 'var(--space-6)' }}>
-            <p>{message.text}</p>
-            {message.requestId ? <p className="hint">Request ID: {message.requestId}</p> : null}
+          <div
+            className={message.tone === 'error' ? 'state state--error' : 'workspace-panel'}
+            role={message.tone === 'error' ? 'alert' : 'status'}
+            style={{ marginBottom: '24px' }}
+          >
+            <p style={{ margin: 0 }}>{message.text}</p>
+            {message.requestId ? <p className="hint" style={{ marginTop: '4px' }}>Request ID: {message.requestId}</p> : null}
           </div>
         ) : null}
 
+        <section className="section" style={{ marginTop: 0 }}>
+          <div className="section-head" style={{ marginBottom: '12px' }}>
+            <div>
+              <h2 style={{ fontSize: '1.05rem' }}>Linked Clash accounts</h2>
+              <p className="hint" style={{ marginTop: '2px' }}>
+                Your in-game API token is checked once to confirm ownership and is never stored.
+              </p>
+            </div>
+          </div>
+
+          {accounts.loading && !accounts.data ? <InlineSpinner label="Loading accounts" /> : null}
+
+          <div className="table-wrap" style={{ marginBottom: '16px' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Player</th>
+                  <th>Tag</th>
+                  <th>Town Hall</th>
+                  <th>Clan &amp; Rank</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(accounts.data?.accounts ?? []).length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-muted)', padding: '20px' }}>
+                      No Clash accounts linked yet.
+                    </td>
+                  </tr>
+                ) : (
+                  (accounts.data?.accounts ?? []).map((account) => (
+                    <tr key={account.tag}>
+                      <td>
+                        <strong>{account.name ?? 'Unnamed account'}</strong>{' '}
+                        {account.primary ? <Pill tone="accent">Primary</Pill> : null}
+                      </td>
+                      <td className="tag">{account.tag}</td>
+                      <td className="tabular">{account.townHall ? `TH${account.townHall}` : '-'}</td>
+                      <td>
+                        {account.clanName ?? 'No clan'}
+                        {account.rank ? ` · ${account.rank}` : ''}
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: '6px' }}>
+                          {!account.primary ? (
+                            <button
+                              type="button"
+                              className="button button--small"
+                              onClick={() => void makePrimary(account.tag)}
+                              disabled={busy}
+                            >
+                              <Star size={13} aria-hidden="true" />
+                              Set primary
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="button button--danger button--small"
+                            onClick={() =>
+                              setPendingAction({
+                                title: `Unlink ${account.name ?? account.tag}?`,
+                                message: `Unlinking ${account.tag} may change your member access until you link it again.`,
+                                confirmLabel: 'Unlink account',
+                                tone: 'danger',
+                                run: () => removeAccount(account.tag),
+                              })
+                            }
+                            disabled={busy}
+                          >
+                            Unlink
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <form className="workspace-panel" onSubmit={addAccount}>
+            <div style={{ fontWeight: 600, marginBottom: '12px', fontSize: '0.92rem' }}>Link another account</div>
+            <div className="field-row-2">
+              <div className="field">
+                <label htmlFor="account-tag">Player tag</label>
+                <input
+                  id="account-tag"
+                  className="input"
+                  value={tag}
+                  onChange={(event) => setTag(event.target.value)}
+                  placeholder="#2089PYQ0R"
+                  autoComplete="off"
+                  maxLength={16}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="account-token">In-game API token</label>
+                <input
+                  id="account-token"
+                  className="input"
+                  value={token}
+                  onChange={(event) => setToken(event.target.value)}
+                  placeholder="Settings > More Settings > API Token"
+                  autoComplete="off"
+                  maxLength={200}
+                  required
+                />
+              </div>
+            </div>
+            <div className="row row--between" style={{ marginTop: '14px' }}>
+              <span className="hint">Verified directly against Clash of Clans.</span>
+              <button type="submit" className="button button--primary button--small" disabled={busy}>
+                <Plus size={14} aria-hidden="true" />
+                {busy ? 'Checking with the game…' : 'Verify and link'}
+              </button>
+            </div>
+          </form>
+        </section>
+
         <section className="section">
-          <h2 className="card-title">
-            <KeyRound size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
-            Logins
-          </h2>
+          <div className="section-head" style={{ marginBottom: '10px' }}>
+            <div>
+              <h2 style={{ fontSize: '1.05rem' }}>Sign-in methods</h2>
+              <p className="hint" style={{ marginTop: '2px' }}>
+                Keep at least one login method connected so you never lose access.
+              </p>
+            </div>
+            <Link to={`/login?link=1&return=${encodeURIComponent('/app/profile')}`} className="button button--small">
+              <Plus size={14} aria-hidden="true" />
+              Link another login
+            </Link>
+          </div>
           {logins.loading && !logins.data ? <InlineSpinner label="Loading logins" /> : null}
-          <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
+          <div className="hairline-list">
             {(logins.data?.logins ?? []).map((login) => (
-              <div key={login.provider} className="card row row--between">
+              <div key={login.provider} className="hairline-row row row--between">
                 <div>
                   <strong style={{ textTransform: 'capitalize' }}>{login.provider}</strong>
-                  <p className="hint">Linked {formatDate(login.createdAt)}</p>
+                  <div className="hint" style={{ marginTop: '2px' }}>
+                    Connected since {formatDate(login.createdAt)}
+                  </div>
                 </div>
                 <button
                   type="button"
-                  className="button button--danger button--small"
+                  className="button button--small"
                   onClick={() =>
                     setPendingAction({
                       title: `Unlink ${login.provider} login?`,
@@ -251,19 +387,15 @@ export function ProfilePage() {
                   disabled={busy || totalLoginMethods <= 1}
                   title={totalLoginMethods <= 1 ? 'One login must stay' : undefined}
                 >
-                  Unlink
+                  Disconnect
                 </button>
               </div>
             ))}
           </div>
-          <div className="row" style={{ marginTop: 'var(--space-4)' }}>
-            <Link to={`/login?link=1&return=${encodeURIComponent('/app/profile')}`} className="button">
-              <Plus size={16} aria-hidden="true" />
-              Link another login
-            </Link>
+          <div className="row" style={{ marginTop: '14px' }}>
             <button
               type="button"
-              className="button"
+              className="button button--small"
               onClick={() =>
                 setPendingAction({
                   title: 'Log out?',
@@ -275,12 +407,12 @@ export function ProfilePage() {
               }
               disabled={busy}
             >
-              <LogOut size={16} aria-hidden="true" />
+              <LogOut size={14} aria-hidden="true" />
               Log out
             </button>
             <button
               type="button"
-              className="button"
+              className="button button--small"
               onClick={() =>
                 setPendingAction({
                   title: 'Log out from all devices?',
@@ -292,221 +424,144 @@ export function ProfilePage() {
               }
               disabled={busy}
             >
-              <LogOut size={16} aria-hidden="true" />
+              <LogOut size={14} aria-hidden="true" />
               Log out from all devices
             </button>
           </div>
         </section>
 
         <section className="section">
-          <h2 className="card-title">
-            <Fingerprint size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
-            Passkeys
-          </h2>
-          <p className="hint">
-            Add a device passkey (Windows Hello, Face ID, Touch ID, or a password manager) as a backup login with no password or email.
-          </p>
+          <div className="section-head" style={{ marginBottom: '10px' }}>
+            <div>
+              <h2 style={{ fontSize: '1.05rem' }}>Passkeys</h2>
+              <p className="hint" style={{ marginTop: '2px' }}>
+                Sign in quickly using your device biometrics (Windows Hello, Face ID, Touch ID) or a security key.
+              </p>
+            </div>
+          </div>
 
           {passkeys.loading && !passkeys.data ? <InlineSpinner label="Loading passkeys" /> : null}
 
-          <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
-            {(passkeys.data?.passkeys ?? []).map((item) => (
-              <div key={item.id} className="card row row--between">
-                <div>
-                  <strong>{item.label}</strong>
-                  <p className="hint">
-                    Added {formatDate(item.createdAt)}
-                    {item.lastUsedAt ? ` · last used ${formatDate(item.lastUsedAt)}` : ''}
-                  </p>
+          {(passkeys.data?.passkeys ?? []).length > 0 ? (
+            <div className="hairline-list" style={{ marginBottom: '14px' }}>
+              {(passkeys.data?.passkeys ?? []).map((item) => (
+                <div key={item.id} className="hairline-row row row--between">
+                  <div className="row" style={{ gap: '10px' }}>
+                    <KeyRound size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
+                    <div>
+                      <strong>{item.label}</strong>
+                      <div className="hint" style={{ marginTop: '2px' }}>
+                        Added {formatDate(item.createdAt)}
+                        {item.lastUsedAt ? ` · Last used ${formatDate(item.lastUsedAt)}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="button button--danger button--small"
+                    onClick={() =>
+                      setPendingAction({
+                        title: `Remove passkey “${item.label}”?`,
+                        message: 'You will no longer be able to sign in with this passkey.',
+                        confirmLabel: 'Remove passkey',
+                        tone: 'danger',
+                        run: () => removePasskey(item.id),
+                      })
+                    }
+                    disabled={busy || totalLoginMethods <= 1}
+                    title={totalLoginMethods <= 1 ? 'One login must stay' : undefined}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    Remove
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="button button--danger button--small"
-                  onClick={() =>
-                    setPendingAction({
-                      title: `Remove passkey “${item.label}”?`,
-                      message: 'You will no longer be able to sign in with this passkey.',
-                      confirmLabel: 'Remove passkey',
-                      tone: 'danger',
-                      run: () => removePasskey(item.id),
-                    })
-                  }
-                  disabled={busy || totalLoginMethods <= 1}
-                  title={totalLoginMethods <= 1 ? 'One login must stay' : undefined}
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : null}
 
           {supportsPasskeys ? (
-            <form className="card stack" style={{ marginTop: 'var(--space-4)' }} onSubmit={addPasskey}>
-              <h3 className="card-title">
-                <Plus size={16} aria-hidden="true" />
-                Add a passkey
-              </h3>
-              <div className="field">
-                <label htmlFor="passkey-label">Device name (optional)</label>
-                <input
-                  id="passkey-label"
-                  className="input"
-                  value={passkeyLabel}
-                  onChange={(event) => setPasskeyLabel(event.target.value)}
-                  placeholder="Windows laptop or iPhone"
-                  autoComplete="off"
-                  maxLength={80}
-                />
-              </div>
-              <div className="row">
-                <button
-                  type="submit"
-                  className="button button--primary"
-                  disabled={busy || !viewer?.recentLogin}
-                >
-                  <Fingerprint size={16} aria-hidden="true" />
-                  {busy ? 'Waiting for passkey…' : 'Add a passkey'}
-                </button>
-                {!viewer?.recentLogin ? (
-                  <span className="hint">
-                    <Link to={`/login?return=${encodeURIComponent('/app/profile')}`}>Log in again</Link> to add a passkey.
-                  </span>
-                ) : null}
-              </div>
+            <form className="row" style={{ flexWrap: 'wrap', gap: '8px' }} onSubmit={addPasskey}>
+              <input
+                id="passkey-label"
+                className="input"
+                style={{ maxWidth: '280px' }}
+                value={passkeyLabel}
+                onChange={(event) => setPasskeyLabel(event.target.value)}
+                placeholder="Device name (e.g. Windows laptop)"
+                aria-label="Passkey device name"
+                autoComplete="off"
+                maxLength={80}
+              />
+              <button
+                type="submit"
+                className="button button--small"
+                disabled={busy || !viewer?.recentLogin}
+              >
+                <Fingerprint size={14} aria-hidden="true" />
+                {busy ? 'Waiting for passkey…' : 'Add passkey'}
+              </button>
+              {!viewer?.recentLogin ? (
+                <span className="hint">
+                  <Link to={`/login?return=${encodeURIComponent('/app/profile')}`}>Log in again</Link> to add a passkey.
+                </span>
+              ) : null}
             </form>
           ) : (
-            <p className="hint" style={{ marginTop: 'var(--space-4)' }}>
-              This browser does not support passkeys.
-            </p>
+            <p className="hint">This browser does not support passkeys.</p>
           )}
         </section>
 
         <section className="section">
-          <h2 className="card-title">
-            <ShieldCheck size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
-            Clash accounts
-          </h2>
-          <p className="hint">
-            Get the in-game token from the game&apos;s settings. It is used once and never stored.
-          </p>
-
-          {accounts.loading && !accounts.data ? <InlineSpinner label="Loading accounts" /> : null}
-
-          <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
-            {(accounts.data?.accounts ?? []).map((account) => (
-              <div key={account.tag} className="card">
-                <div className="row row--between">
-                  <div>
-                    <strong>{account.name ?? 'Unnamed account'}</strong>{' '}
-                    <span className="tag">{account.tag}</span>
-                    {account.primary ? <Pill tone="accent">Primary</Pill> : null}
-                  </div>
-                  <div className="row">
-                    {!account.primary ? (
-                      <button type="button" className="button button--small" onClick={() => void makePrimary(account.tag)} disabled={busy}>
-                        <Star size={14} aria-hidden="true" />
-                        Make primary
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="button button--danger button--small"
-                      onClick={() =>
-                        setPendingAction({
-                          title: `Unlink ${account.name ?? account.tag}?`,
-                          message: `Unlinking ${account.tag} may change your member level until you link it again.`,
-                          confirmLabel: 'Unlink account',
-                          tone: 'danger',
-                          run: () => removeAccount(account.tag),
-                        })
-                      }
-                      disabled={busy}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                      Unlink
-                    </button>
-                  </div>
+          <div className="workspace-panel workspace-panel--danger">
+            <div className="row row--between" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <div style={{ fontWeight: 600, color: 'var(--color-red-text)' }}>Delete account</div>
+                <div className="hint" style={{ marginTop: '2px' }}>
+                  Permanently removes your logins, passkeys, linked tags, notifications, and Help Desk threads. Needs a login from the last 10 minutes.
                 </div>
-                <p className="hint" style={{ marginTop: 'var(--space-2)' }}>
-                  {account.townHall ? `Town Hall ${account.townHall}` : 'Town Hall unknown'}
-                  {account.clanName ? ` · ${account.clanName}` : ''}
-                  {account.rank ? ` · ${account.rank}` : ''} · proven {formatDate(account.provenAt)}
-                </p>
               </div>
-            ))}
-          </div>
-
-          <form className="card stack" style={{ marginTop: 'var(--space-4)' }} onSubmit={addAccount}>
-            <h3 className="card-title">
-              <Plus size={16} aria-hidden="true" />
-              Link a Clash account
-            </h3>
-            <div className="field">
-              <label htmlFor="account-tag">Player tag</label>
-              <input
-                id="account-tag"
-                className="input"
-                value={tag}
-                onChange={(event) => setTag(event.target.value)}
-                placeholder="#2089PYQ0R"
-                autoComplete="off"
-                maxLength={16}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="account-token">In-game API token</label>
-              <input
-                id="account-token"
-                className="input"
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-                autoComplete="off"
-                maxLength={200}
-                required
-              />
-            </div>
-            <div className="row">
-              <button type="submit" className="button button--primary" disabled={busy}>
-                {busy ? 'Checking with the game' : 'Link account'}
+              <button
+                type="button"
+                className="button button--danger button--small"
+                onClick={() => {
+                  setConfirmDelete((value) => !value)
+                  setDeleteText('')
+                }}
+              >
+                <AlertTriangle size={14} aria-hidden="true" />
+                {confirmDelete ? 'Cancel' : 'Delete account'}
               </button>
-              <span className="hint">The site asks the game whether the token matches.</span>
             </div>
-          </form>
-        </section>
-
-        <section className="section">
-          <h2 className="card-title">
-            <UserRound size={18} aria-hidden="true" style={{ color: 'var(--color-red-text)' }} />
-            Delete your account
-          </h2>
-          <div className="card card--red">
-            <p className="card-text">
-              This removes your logins, Clash accounts, villages, notifications and Help Desk posts.
-              It cannot be undone, and it needs a login from the last ten minutes.
-            </p>
             {confirmDelete ? (
-              <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
-                <div className="field">
-                  <label htmlFor="delete-confirm">Type DELETE to confirm</label>
-                  <input id="delete-confirm" className="input" value={deleteText} onChange={(event) => setDeleteText(event.target.value)} />
-                </div>
-                <div className="row">
-                  <button type="button" className="button button--danger" disabled={deleteText !== 'DELETE' || busy} onClick={() => void deleteAccount()}>
-                    Delete my account
-                  </button>
-                  <button type="button" className="button" onClick={() => { setConfirmDelete(false); setDeleteText('') }}>
-                    Cancel
-                  </button>
-                </div>
+              <div
+                className="row"
+                style={{
+                  marginTop: '14px',
+                  paddingTop: '14px',
+                  borderTop: '1px solid var(--color-red-border)',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                }}
+              >
+                <input
+                  id="delete-confirm"
+                  className="input"
+                  style={{ maxWidth: '220px' }}
+                  placeholder="Type DELETE to confirm"
+                  aria-label="Type DELETE to confirm account deletion"
+                  value={deleteText}
+                  onChange={(event) => setDeleteText(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="button button--danger button--small"
+                  disabled={deleteText !== 'DELETE' || busy}
+                  onClick={() => void deleteAccount()}
+                >
+                  Confirm permanent deletion
+                </button>
               </div>
-            ) : (
-              <button type="button" className="button button--danger" style={{ marginTop: 'var(--space-4)' }} onClick={() => setConfirmDelete(true)}>
-                <AlertTriangle size={15} aria-hidden="true" />
-                Delete my account
-              </button>
-            )}
+            ) : null}
           </div>
         </section>
       </div>
