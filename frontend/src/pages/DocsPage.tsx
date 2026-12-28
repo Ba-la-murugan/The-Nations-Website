@@ -1,131 +1,57 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, BookOpen, Menu, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, X } from 'lucide-react'
 import { EmptyState } from '../components/ui'
 import { DOCS } from '../content/site'
 import { useSession } from '../lib/session'
 
-const GROUPS: Array<{ name: string; pages: typeof DOCS }> = [
-  { name: 'Start here', pages: DOCS.filter((page) => page.group === 'Start here') },
-  { name: 'CWL', pages: DOCS.filter((page) => page.group === 'CWL') },
-  { name: 'Members', pages: DOCS.filter((page) => page.group === 'Members') },
-]
+const GROUP_ORDER = ['Start Here', 'Clan War Leagues', 'Members', 'Legal'] as const
 
-function docsPath(slug: string): string {
-  return slug ? `/rules/${slug}` : '/rules'
-}
+export type TocEntry = { id: string; title: string }
 
-function DocsMenu({ currentSlug, onNavigate }: { currentSlug: string; onNavigate?: () => void }) {
+export function DocsShell({
+  currentRoute,
+  group,
+  title,
+  lead,
+  toc,
+  children,
+}: {
+  currentRoute: string
+  group: string
+  title: string
+  lead: string
+  toc: TocEntry[]
+  children: ReactNode
+}) {
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const needle = query.trim().toLowerCase()
-  const groups = GROUPS.map((group) => ({
-    ...group,
-    pages: group.pages.filter(
-      (page) =>
-        !needle ||
-        page.title.toLowerCase().includes(needle) ||
-        page.summary.toLowerCase().includes(needle),
-    ),
-  })).filter((group) => group.pages.length > 0)
+  const [groupFilter, setGroupFilter] = useState<string>('all')
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
+  const [activeId, setActiveId] = useState(toc[0]?.id ?? '')
+  const searchRef = useRef<HTMLInputElement>(null)
 
-  return (
-    <nav aria-label="Rules pages">
-      <input
-        type="search"
-        className="docs__search"
-        placeholder="Search the rules"
-        aria-label="Search the rules"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {groups.length === 0 ? <p className="hint">No page matches.</p> : null}
-      {groups.map((group) => (
-        <div key={group.name}>
-          <div className="docs__group">{group.name}</div>
-          <ul className="docs__items">
-            {group.pages.map((page) => (
-              <li key={page.slug || 'home'}>
-                <Link
-                  to={docsPath(page.slug)}
-                  className="docs__item"
-                  aria-current={page.slug === currentSlug ? 'page' : undefined}
-                  onClick={onNavigate}
-                >
-                  {page.title}
-                  {page.membersOnly ? <span className="status-text" style={{ marginLeft: 'var(--space-2)' }}>Members</span> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </nav>
-  )
-}
-
-export function DocsHomePage() {
-  const [menuOpen, setMenuOpen] = useState(false)
-
-  return (
-    <div className="docs">
-      <div className={`docs__menu${menuOpen ? ' is-open' : ''}`} id="docs-menu">
-        <div className="row row--between" style={{ marginBottom: 'var(--space-4)' }}>
-          <span className="docs__group" style={{ margin: 0 }}>Rules</span>
-          <button type="button" className="icon-button docs__menu-close" onClick={() => setMenuOpen(false)} aria-label="Close the menu">
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <DocsMenu currentSlug="" onNavigate={() => setMenuOpen(false)} />
-      </div>
-
-      <div className="docs__reading">
-        <div className="docs__subbar">
-          <button type="button" className="button button--ghost button--small" onClick={() => setMenuOpen(true)} aria-controls="docs-menu" aria-expanded={menuOpen}>
-            <Menu size={15} aria-hidden="true" />
-            Menu
-          </button>
-          <a href="#docs-top" className="button button--ghost button--small">Return to top</a>
-        </div>
-
-        <div id="docs-top" className="stack" style={{ gap: 'var(--space-2)' }}>
-          <h1>Rules</h1>
-          <p className="lede">How The Nations runs, in plain words. Start with how to join, then read the CWL rules.</p>
-        </div>
-
-        <div className="grid grid--2" style={{ marginTop: 'var(--space-8)' }}>
-          {DOCS.filter((page) => page.slug).map((page) => (
-            <Link key={page.slug} to={docsPath(page.slug)} className="card card--interactive">
-              <h2 className="card-title">
-                <BookOpen size={18} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
-                {page.title}
-              </h2>
-              <p className="card-text">{page.summary}</p>
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      <div className="docs__on-page" aria-hidden="true" />
-    </div>
-  )
-}
-
-export function DocPage() {
-  const { slug = '' } = useParams()
-  const page = DOCS.find((item) => item.slug === slug)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [active, setActive] = useState('')
-  const { viewer } = useSession()
-  const sectionIds = (page?.sections ?? []).map((section) => section.id).join(',')
+  const tocIds = toc.map((t) => t.id).join(',')
 
   useEffect(() => {
-    const ids = sectionIds ? sectionIds.split(',') : []
-    setActive(ids[0] ?? '')
-    if (ids.length === 0 || typeof IntersectionObserver === 'undefined') return
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setCollapsed(false)
+        searchRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
-    const nodes = ids
-      .map((id) => document.getElementById(id))
-      .filter((node): node is HTMLElement => node !== null)
+  useEffect(() => {
+    const ids = tocIds ? tocIds.split(',') : []
+    setActiveId(ids[0] ?? '')
+    if (ids.length === 0 || typeof IntersectionObserver === 'undefined') return
+    const nodes = ids.map((id) => document.getElementById(id)).filter((n): n is HTMLElement => n !== null)
     if (nodes.length === 0) return
 
     const observer = new IntersectionObserver(
@@ -133,20 +59,392 @@ export function DocPage() {
         const visible = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible[0]) setActive(visible[0].target.id)
+        if (visible[0]) setActiveId(visible[0].target.id)
       },
       { rootMargin: '-20% 0px -65% 0px', threshold: [0, 1] },
     )
-
     for (const node of nodes) observer.observe(node)
     return () => observer.disconnect()
-  }, [sectionIds])
+  }, [tocIds])
+
+  const needle = query.trim().toLowerCase()
+  const idx = DOCS.findIndex((item) => item.route === currentRoute)
+  const previous = idx > 0 ? DOCS[idx - 1] : null
+  const next = idx >= 0 && idx < DOCS.length - 1 ? DOCS[idx + 1] : null
+
+  const sidebarContent = (
+    <>
+      <div className="row row--between" style={{ paddingBottom: '12px' }}>
+        <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Rules &amp; Docs</span>
+        <button
+          type="button"
+          className="icon-button"
+          style={{ width: '30px', height: '30px' }}
+          onClick={() => (mobileOpen ? setMobileOpen(false) : setCollapsed(true))}
+          aria-label={mobileOpen ? 'Close menu' : 'Collapse sidebar'}
+        >
+          {mobileOpen ? <X size={15} aria-hidden="true" /> : <PanelLeft size={15} aria-hidden="true" />}
+        </button>
+      </div>
+
+      <div style={{ position: 'relative', marginBottom: '10px' }}>
+        <input
+          ref={searchRef}
+          type="search"
+          className="input"
+          style={{ paddingRight: '52px', fontSize: '0.82rem', minHeight: '34px' }}
+          placeholder="Filter pages..."
+          aria-label="Filter rules pages"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <kbd
+          style={{
+            position: 'absolute',
+            right: '8px',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            fontSize: '0.68rem',
+            pointerEvents: 'none',
+          }}
+        >
+          Ctrl K
+        </kbd>
+      </div>
+
+      <select
+        className="select"
+        style={{ marginBottom: '14px', fontSize: '0.82rem', minHeight: '34px' }}
+        aria-label="Filter by section"
+        value={groupFilter}
+        onChange={(event) => setGroupFilter(event.target.value)}
+      >
+        <option value="all">All Sections</option>
+        {GROUP_ORDER.map((g) => (
+          <option key={g} value={g}>
+            {g}
+          </option>
+        ))}
+      </select>
+
+      <nav aria-label="Rules navigation" style={{ flex: 1, overflowY: 'auto' }}>
+        {GROUP_ORDER.filter((g) => groupFilter === 'all' || groupFilter === g).map((groupName) => {
+          const items = DOCS.filter(
+            (item) =>
+              item.group === groupName &&
+              (!needle ||
+                item.title.toLowerCase().includes(needle) ||
+                item.summary.toLowerCase().includes(needle)),
+          )
+          if (items.length === 0) return null
+          const isGroupCollapsed = !needle && collapsedGroups[groupName]
+
+          return (
+            <div key={groupName} style={{ marginBottom: '12px' }}>
+              <button
+                type="button"
+                onClick={() =>
+                  setCollapsedGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }))
+                }
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '6px 8px',
+                  background: 'none',
+                  border: 0,
+                  color: 'var(--color-muted)',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <span>{groupName}</span>
+                <ChevronDown
+                  size={13}
+                  aria-hidden="true"
+                  style={{
+                    transform: isGroupCollapsed ? 'rotate(-90deg)' : 'none',
+                    transition: 'transform 150ms',
+                  }}
+                />
+              </button>
+              {!isGroupCollapsed ? (
+                <ul className="workspace-nav-list" style={{ marginTop: '2px' }}>
+                  {items.map((item) => (
+                    <li key={item.route}>
+                      <Link
+                        to={item.route}
+                        className="workspace-nav-link"
+                        aria-current={item.route === currentRoute ? 'page' : undefined}
+                        onClick={() => setMobileOpen(false)}
+                      >
+                        {item.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )
+        })}
+      </nav>
+    </>
+  )
+
+  return (
+    <>
+      <div className="docs-mobile-bar">
+        <span>
+          {group} / <strong>{title}</strong>
+        </span>
+        <button
+          type="button"
+          className="button button--small"
+          onClick={() => setMobileOpen((value) => !value)}
+        >
+          {mobileOpen ? 'Close' : 'Pages'}
+        </button>
+      </div>
+      {mobileOpen ? <div className="docs-mobile-drawer">{sidebarContent}</div> : null}
+
+      <div className={`docs-shell-v2${collapsed ? ' is-collapsed' : ''}`}>
+        {collapsed ? (
+          <aside className="docs-sidebar-v2 is-collapsed" aria-label="Rules navigation">
+            <button
+              type="button"
+              className="icon-button"
+              style={{ width: '32px', height: '32px' }}
+              onClick={() => setCollapsed(false)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+            >
+              <PanelLeft size={16} aria-hidden="true" />
+            </button>
+          </aside>
+        ) : (
+          <aside className="docs-sidebar-v2" aria-label="Rules navigation">
+            {sidebarContent}
+          </aside>
+        )}
+
+        <div className="docs-center-v2">
+          <article className="docs-reading-v2">
+            <div style={{ fontSize: '0.8rem', color: 'var(--color-muted)', marginBottom: '12px' }}>
+              The Nations / {group} / <span style={{ color: 'var(--color-text)' }}>{title}</span>
+            </div>
+
+            <header style={{ paddingBottom: '20px', borderBottom: '1px solid var(--color-border)' }}>
+              <h1 style={{ marginBottom: '10px' }}>{title}</h1>
+              <p className="lede" style={{ marginBottom: 0 }}>
+                {lead}
+              </p>
+            </header>
+
+            {children}
+
+            <nav className="docs__pager" aria-label="Previous and next">
+              {previous ? (
+                <Link to={previous.route}>
+                  <span>Previous</span>
+                  <strong>
+                    <ArrowLeft
+                      size={14}
+                      aria-hidden="true"
+                      style={{ display: 'inline', verticalAlign: '-2px', marginRight: 'var(--space-1)' }}
+                    />
+                    {previous.title}
+                  </strong>
+                </Link>
+              ) : (
+                <span />
+              )}
+              {next ? (
+                <Link to={next.route} style={{ textAlign: 'right' }}>
+                  <span>Next</span>
+                  <strong>
+                    {next.title}
+                    <ArrowRight
+                      size={14}
+                      aria-hidden="true"
+                      style={{ display: 'inline', verticalAlign: '-2px', marginLeft: 'var(--space-1)' }}
+                    />
+                  </strong>
+                </Link>
+              ) : (
+                <span />
+              )}
+            </nav>
+          </article>
+        </div>
+
+        <aside className="docs-toc-v2" aria-label="On this page">
+          <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-muted)' }}>
+            On this page
+          </div>
+          <ul className="docs-toc-v2__list">
+            {toc.map((entry) => (
+              <li key={entry.id}>
+                <a
+                  href={`#${entry.id}`}
+                  className={`docs-toc-v2__link${activeId === entry.id ? ' is-active' : ''}`}
+                >
+                  {entry.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+    </>
+  )
+}
+
+export function DocsHomePage() {
+  const featuredRoutes = ['/code', '/rules/how-to-join', '/rules/cwl-rules', '/rules/faq']
+  const featured = featuredRoutes
+    .map((route) => DOCS.find((item) => item.route === route))
+    .filter((item): item is (typeof DOCS)[number] => Boolean(item))
+
+  return (
+    <DocsShell
+      currentRoute="/rules"
+      group="Start Here"
+      title="Rules Overview"
+      lead="Standards and guides for members of The Nations. Start with the Family Rules and Joining Guide, then review the CWL policies."
+      toc={[
+        { id: 'start', title: 'Getting Started' },
+        { id: 'guides', title: 'Core Guides' },
+        { id: 'standards', title: 'Standards at a Glance' },
+        { id: 'more', title: 'Additional Pages' },
+      ]}
+    >
+      <section id="start" style={{ marginTop: '28px' }}>
+        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Getting Started</h2>
+        <p style={{ color: 'var(--color-muted)' }}>
+          New to The Nations? Review the Family Rules, pick a home clan with open spots, and check
+          in on our shared BAND group. Once you are in a clan, sign in with Google, BAND, or Discord
+          and link your Clash of Clans tag so the site assigns your member level automatically.
+        </p>
+        <ol>
+          <li>
+            Review the <Link to="/code">Family Rules</Link> covering expectations across all six
+            clans.
+          </li>
+          <li>
+            Select an open clan on the <Link to="/clans">Home Clans</Link> page and send an in-game
+            join request.
+          </li>
+          <li>
+            Set up an approved FWA war base from the <Link to="/fwa">About FWA</Link> tab before
+            your first war.
+          </li>
+        </ol>
+      </section>
+
+      <section id="guides" style={{ marginTop: '32px' }}>
+        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Core Guides</h2>
+        <div className="hairline-list">
+          {featured.map((item) => (
+            <Link key={item.route} to={item.route} className="hairline-row-link">
+              <div>
+                <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                  {item.title}
+                </div>
+                <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+                  {item.summary}
+                </p>
+              </div>
+              <span style={{ color: 'var(--color-accent-strong)', fontSize: '0.85rem', fontWeight: 500, flexShrink: 0 }}>
+                Read →
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section id="standards" style={{ marginTop: '32px' }}>
+        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Standards at a Glance</h2>
+        <div style={{ overflowX: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-card)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+            <thead>
+              <tr style={{ background: 'var(--color-page-2)', borderBottom: '1px solid var(--color-border)' }}>
+                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: '0.78rem' }}>Area</th>
+                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: '0.78rem' }}>What Applies</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                <td style={{ padding: '12px 14px', fontWeight: 600 }}>FWA Wars</td>
+                <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
+                  Keep your war preference green, use an approved FWA base, and follow clan mail for win or loss calls.
+                </td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                <td style={{ padding: '12px 14px', fontWeight: 600 }}>Monthly CWL</td>
+                <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
+                  Played in separate throwaway clans so you can participate in both CWL and FWA wars at the same time.
+                </td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                <td style={{ padding: '12px 14px', fontWeight: 600 }}>Clan Games &amp; Raids</td>
+                <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
+                  Contribute each month so every home clan hits max tiers and steady raid medals.
+                </td>
+              </tr>
+              <tr>
+                <td style={{ padding: '12px 14px', fontWeight: 600 }}>Communication</td>
+                <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
+                  Real life comes first. Send a quick update in BAND whenever you need time away.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="more" style={{ marginTop: '32px' }}>
+        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Additional Pages</h2>
+        <div className="hairline-list">
+          <Link to="/rules/how-cwl-works" className="hairline-row-link">
+            <div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                Monthly CWL Schedule
+              </div>
+              <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+                Timeline of each monthly league season from roster placement to medals.
+              </p>
+            </div>
+            <span style={{ color: 'var(--color-accent-strong)', fontSize: '0.85rem', fontWeight: 500 }}>Open →</span>
+          </Link>
+          <Link to="/rules/bot-commands" className="hairline-row-link">
+            <div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                Bot Commands
+              </div>
+              <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+                Commands supported by The Nations bot in clan chat (requires member login).
+              </p>
+            </div>
+            <span style={{ color: 'var(--color-accent-strong)', fontSize: '0.85rem', fontWeight: 500 }}>Open →</span>
+          </Link>
+        </div>
+      </section>
+    </DocsShell>
+  )
+}
+
+export function DocPage() {
+  const { slug = '' } = useParams()
+  const page = DOCS.find((item) => item.slug === slug)
+  const { viewer } = useSession()
 
   if (!page) {
     return (
       <div className="page">
         <EmptyState title="That rules page does not exist.">
-          <Link to="/rules">Back to the rules home</Link>
+          <Link to="/rules">Back to Rules Overview</Link>
         </EmptyState>
       </div>
     )
@@ -154,137 +452,71 @@ export function DocPage() {
 
   if (page.membersOnly && (!viewer?.loggedIn || viewer.level === 'guest')) {
     return (
-      <div className="docs">
-        <div className={`docs__menu${menuOpen ? ' is-open' : ''}`} id="docs-menu">
-          <div className="row row--between" style={{ marginBottom: 'var(--space-4)' }}>
-            <span className="docs__group" style={{ margin: 0 }}>Rules</span>
-            <button type="button" className="icon-button docs__menu-close" onClick={() => setMenuOpen(false)} aria-label="Close the menu">
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-          <DocsMenu currentSlug={slug} onNavigate={() => setMenuOpen(false)} />
-        </div>
-
-        <div className="docs__reading">
-          <div className="docs__subbar">
-            <button type="button" className="button button--ghost button--small" onClick={() => setMenuOpen(true)} aria-controls="docs-menu" aria-expanded={menuOpen}>
-              <Menu size={15} aria-hidden="true" />
-              Menu
-            </button>
-            <a href="#docs-top" className="button button--ghost button--small">Return to top</a>
-          </div>
-
-          <div id="docs-top" className="stack" style={{ gap: 'var(--space-2)' }}>
-            <h1>{page.title}</h1>
-            <p className="lede">{page.summary}</p>
-          </div>
-
-          <div style={{ marginTop: 'var(--space-8)' }}>
-            <h2>This page is for members of The Nations.</h2>
-            <p>Join one of our clans, log in, and link your Clash account.</p>
+      <DocsShell
+        currentRoute={page.route}
+        group={page.group}
+        title={page.title}
+        lead={page.summary}
+        toc={[{ id: 'gate', title: 'Member Access' }]}
+      >
+        <section id="gate" style={{ marginTop: '24px' }}>
+          <div className="card">
+            <h2 style={{ fontSize: '1.125rem', marginBottom: '8px' }}>
+              This page is for members of The Nations.
+            </h2>
+            <p className="card-text">
+              Join one of our home clans, sign in with Google, BAND, Discord, or a passkey, and link
+              your Clash account to view live bot commands.
+            </p>
             <div className="row" style={{ marginTop: 'var(--space-4)' }}>
-              <Link className="button" to="/clans">Our clans</Link>
-              <Link className="button" to="/login">Log in</Link>
-              <Link className="button" to="/app/profile">Link an account</Link>
+              <Link className="button button--small" to="/clans">
+                Our clans
+              </Link>
+              <Link className="button button--primary button--small" to="/login">
+                Log in
+              </Link>
+              <Link className="button button--small" to="/app/profile">
+                Link an account
+              </Link>
             </div>
           </div>
-        </div>
-
-        <aside className="docs__on-page" aria-label="On this page">
-          <div className="docs__on-page-title">On this page</div>
-          <ul>
-            {page.sections.map((section) => (
-              <li key={section.id}>
-                <a href={`#${section.id}`}>{section.title}</a>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      </div>
+        </section>
+      </DocsShell>
     )
   }
 
-  const index = DOCS.findIndex((item) => item.slug === slug)
-  const previous = index > 0 ? DOCS[index - 1] : null
-  const next = index >= 0 && index < DOCS.length - 1 ? DOCS[index + 1] : null
-
   return (
-    <div className="docs">
-      <div className={`docs__menu${menuOpen ? ' is-open' : ''}`} id="docs-menu">
-        <div className="row row--between" style={{ marginBottom: 'var(--space-4)' }}>
-          <span className="docs__group" style={{ margin: 0 }}>Rules</span>
-          <button type="button" className="icon-button docs__menu-close" onClick={() => setMenuOpen(false)} aria-label="Close the menu">
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <DocsMenu currentSlug={slug} onNavigate={() => setMenuOpen(false)} />
-      </div>
-
-      <div className="docs__reading">
-        <div className="docs__subbar">
-          <button type="button" className="button button--ghost button--small" onClick={() => setMenuOpen(true)} aria-controls="docs-menu" aria-expanded={menuOpen}>
-            <Menu size={15} aria-hidden="true" />
-            Menu
-          </button>
-          <a href="#docs-top" className="button button--ghost button--small">Return to top</a>
-        </div>
-
-        <div id="docs-top" className="stack" style={{ gap: 'var(--space-2)' }}>
-          <h1>{page.title}</h1>
-          <p className="lede">{page.summary}</p>
-        </div>
-
-        {page.sections.map((section) => (
-          <section key={section.id} id={section.id}>
-            <h2>{section.title}</h2>
-            {section.paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-            {section.bullets ? (
-              <ul>
-                {section.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}
-              </ul>
-            ) : null}
-            {section.steps ? (
-              <ol>
-                {section.steps.map((step) => <li key={step}>{step}</li>)}
-              </ol>
-            ) : null}
-          </section>
-        ))}
-
-        <nav className="docs__pager" aria-label="Previous and next">
-          {previous ? (
-            <Link to={docsPath(previous.slug)}>
-              <span>Previous</span>
-              <strong>
-                <ArrowLeft size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginRight: 'var(--space-1)' }} />
-                {previous.title}
-              </strong>
-            </Link>
-          ) : <span />}
-          {next ? (
-            <Link to={docsPath(next.slug)} style={{ textAlign: 'right' }}>
-              <span>Next</span>
-              <strong>
-                {next.title}
-                <ArrowRight size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginLeft: 'var(--space-1)' }} />
-              </strong>
-            </Link>
-          ) : <span />}
-        </nav>
-      </div>
-
-      <aside className="docs__on-page" aria-label="On this page">
-        <div className="docs__on-page-title">On this page</div>
-        <ul>
-          {page.sections.map((section) => (
-            <li key={section.id}>
-              <a href={`#${section.id}`} aria-current={active === section.id ? 'true' : undefined}>
-                {section.title}
-              </a>
-            </li>
+    <DocsShell
+      currentRoute={page.route}
+      group={page.group}
+      title={page.title}
+      lead={page.summary}
+      toc={page.sections.map((section) => ({ id: section.id, title: section.title }))}
+    >
+      {page.sections.map((section) => (
+        <section key={section.id} id={section.id} style={{ marginTop: '28px' }}>
+          <h2 style={{ fontSize: '1.25rem', marginBottom: '10px' }}>{section.title}</h2>
+          {section.paragraphs?.map((paragraph) => (
+            <p key={paragraph} style={{ color: 'var(--color-muted)' }}>
+              {paragraph}
+            </p>
           ))}
-        </ul>
-      </aside>
-    </div>
+          {section.bullets ? (
+            <ul style={{ color: 'var(--color-muted)' }}>
+              {section.bullets.map((bullet) => (
+                <li key={bullet}>{bullet}</li>
+              ))}
+            </ul>
+          ) : null}
+          {section.steps ? (
+            <ol style={{ color: 'var(--color-muted)' }}>
+              {section.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          ) : null}
+        </section>
+      ))}
+    </DocsShell>
   )
 }

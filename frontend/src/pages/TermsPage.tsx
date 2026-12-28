@@ -1,27 +1,25 @@
-import { FileCheck2 } from 'lucide-react'
-import { PageHeader, Pill } from '../components/ui'
 import { TERMS_SECTIONS } from '../content/site'
+import { DocsShell } from './DocsPage'
 
 export function TermsPage() {
   return (
-    <div className="page">
-      <PageHeader title="Terms of use" lede="The rules for using this site, in plain words.">
-        <Pill tone="accent">
-          <FileCheck2 size={13} aria-hidden="true" />
-          Draft: to be checked before the site goes public
-        </Pill>
-      </PageHeader>
-
-      <div className="prose">
-        {TERMS_SECTIONS.map((section) => (
-          <section key={section.id} id={section.id}>
-            <h2>{section.title}</h2>
-            {section.paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-            {section.bullets ? <ul>{section.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul> : null}
-          </section>
-        ))}
-        <p className="hint">Last draft: 6 December 2026. The owner reviews this before release.</p>
-      </div>
-    </div>
+    <DocsShell
+      currentRoute="/terms"
+      group="Legal"
+      title="Terms of Use"
+      lead="The rules and expectations for using this site."
+      toc={TERMS_SECTIONS.map((section) => ({ id: section.id, title: section.title }))}
+    >
+      {TERMS_SECTIONS.map((section) => (
+        <section key={section.id} id={section.id} style={{ marginTop: '28px' }}>
+          <h2 style={{ fontSize: '1.25rem', marginBottom: '10px' }}>{section.title}</h2>
+          {section.paragraphs?.map((paragraph) => (
+            <p key={paragraph} style={{ color: 'var(--color-muted)' }}>
+              {paragraph}
+            </p>
+          ))}
+        </section>
+      ))}
+    </DocsShell>
   )
 }
