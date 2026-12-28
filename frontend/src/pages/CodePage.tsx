@@ -14,23 +14,23 @@ export function CodePage() {
         { id: 'handling', title: 'Enforcement' },
       ]}
     >
-      <section id="rules" style={{ marginTop: '28px' }}>
-        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Core Standards</h2>
+      <section id="rules" style={{ marginTop: 'var(--space-8)' }}>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>Core Standards</h2>
         <div className="hairline-list">
           {RULES.map((rule) => (
             <article key={rule.number} className="hairline-row" aria-labelledby={`rule-${rule.number}`}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--color-accent-strong)' }}>
+                <span className="tabular" style={{ fontSize: 'var(--text-small)', fontWeight: 600, color: 'var(--color-accent-strong)' }}>
                   {rule.number}
                 </span>
-                <h3 id={`rule-${rule.number}`} style={{ fontSize: '1rem', margin: 0 }}>
+                <h3 id={`rule-${rule.number}`} style={{ margin: 0 }}>
                   {rule.title}
                 </h3>
               </div>
-              <p style={{ marginBottom: '8px', fontSize: '0.9rem', color: 'var(--color-text)' }}>
+              <p style={{ marginBottom: '8px', color: 'var(--color-text)' }}>
                 {rule.text}
               </p>
-              <ul style={{ marginBottom: 0, fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+              <ul style={{ marginBottom: 0, color: 'var(--color-muted)' }}>
                 {rule.details.map((detail) => (
                   <li key={detail}>{detail}</li>
                 ))}
@@ -40,8 +40,8 @@ export function CodePage() {
         </div>
       </section>
 
-      <section id="handling" style={{ marginTop: '32px' }}>
-        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Enforcement</h2>
+      <section id="handling" style={{ marginTop: 'var(--space-8)' }}>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>Enforcement</h2>
         <div className="card">
           <p className="card-text">
             Leaders handle minor issues privately first. Missed attacks or base mix-ups start with a

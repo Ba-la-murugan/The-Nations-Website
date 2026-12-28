@@ -32,8 +32,13 @@ export function DocsShell({
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [activeId, setActiveId] = useState(toc[0]?.id ?? '')
   const searchRef = useRef<HTMLInputElement>(null)
+  const centerRef = useRef<HTMLDivElement>(null)
 
   const tocIds = toc.map((t) => t.id).join(',')
+
+  useEffect(() => {
+    if (centerRef.current) centerRef.current.scrollTop = 0
+  }, [currentRoute])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -61,7 +66,7 @@ export function DocsShell({
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
         if (visible[0]) setActiveId(visible[0].target.id)
       },
-      { rootMargin: '-20% 0px -65% 0px', threshold: [0, 1] },
+      { root: centerRef.current, rootMargin: '-12% 0px -65% 0px', threshold: [0, 1] },
     )
     for (const node of nodes) observer.observe(node)
     return () => observer.disconnect()
@@ -229,7 +234,7 @@ export function DocsShell({
           </aside>
         )}
 
-        <div className="docs-center-v2">
+        <div ref={centerRef} className="docs-center-v2">
           <article className="docs-reading-v2">
             <div style={{ fontSize: '0.8rem', color: 'var(--color-muted)', marginBottom: '12px' }}>
               The Nations / {group} / <span style={{ color: 'var(--color-text)' }}>{title}</span>
@@ -320,8 +325,8 @@ export function DocsHomePage() {
         { id: 'more', title: 'Additional Pages' },
       ]}
     >
-      <section id="start" style={{ marginTop: '28px' }}>
-        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Getting Started</h2>
+      <section id="start" style={{ marginTop: 'var(--space-8)' }}>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>Getting Started</h2>
         <p style={{ color: 'var(--color-muted)' }}>
           New to The Nations? Review the Family Rules, pick a home clan with open spots, and check
           in on our shared BAND group. Once you are in a clan, sign in with Google, BAND, or Discord
@@ -343,8 +348,8 @@ export function DocsHomePage() {
         </ol>
       </section>
 
-      <section id="guides" style={{ marginTop: '32px' }}>
-        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Core Guides</h2>
+      <section id="guides" style={{ marginTop: 'var(--space-8)' }}>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>Core Guides</h2>
         <div className="hairline-list">
           {featured.map((item) => (
             <Link key={item.route} to={item.route} className="hairline-row-link">
@@ -364,8 +369,8 @@ export function DocsHomePage() {
         </div>
       </section>
 
-      <section id="standards" style={{ marginTop: '32px' }}>
-        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Standards at a Glance</h2>
+      <section id="standards" style={{ marginTop: 'var(--space-8)' }}>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>Standards at a Glance</h2>
         <div style={{ overflowX: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-card)' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
             <thead>
@@ -404,8 +409,8 @@ export function DocsHomePage() {
         </div>
       </section>
 
-      <section id="more" style={{ marginTop: '32px' }}>
-        <h2 style={{ fontSize: '1.25rem', marginBottom: '12px' }}>Additional Pages</h2>
+      <section id="more" style={{ marginTop: 'var(--space-8)' }}>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>Additional Pages</h2>
         <div className="hairline-list">
           <Link to="/rules/how-cwl-works" className="hairline-row-link">
             <div>
@@ -494,8 +499,8 @@ export function DocPage() {
       toc={page.sections.map((section) => ({ id: section.id, title: section.title }))}
     >
       {page.sections.map((section) => (
-        <section key={section.id} id={section.id} style={{ marginTop: '28px' }}>
-          <h2 style={{ fontSize: '1.25rem', marginBottom: '10px' }}>{section.title}</h2>
+        <section key={section.id} id={section.id} style={{ marginTop: 'var(--space-8)' }}>
+          <h2 style={{ marginBottom: 'var(--space-3)' }}>{section.title}</h2>
           {section.paragraphs?.map((paragraph) => (
             <p key={paragraph} style={{ color: 'var(--color-muted)' }}>
               {paragraph}

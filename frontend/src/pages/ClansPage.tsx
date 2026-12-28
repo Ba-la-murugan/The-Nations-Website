@@ -143,7 +143,7 @@ export function ClansPage() {
 
       <div className="clans-join-callout">
         <p>
-          Wanna join? Please join our{' '}
+          Wanna join one of our clans? Please join our{' '}
           <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
             BAND
           </a>

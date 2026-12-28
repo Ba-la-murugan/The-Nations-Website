@@ -33,10 +33,6 @@ export function HomePage() {
   const memberCount = overview.data?.members
   const live = overview.data?.live === true
   const memberText = overview.loading || memberCount === undefined ? '…' : memberCount.toLocaleString('en-US')
-  const openSpotsText =
-    overview.loading || memberCount === undefined
-      ? '…'
-      : Math.max(0, clanCount * 50 - memberCount).toLocaleString('en-US')
 
   return (
     <div className="landing theme-dark">
@@ -77,8 +73,8 @@ export function HomePage() {
               <div className="landing-overview__label">Total members</div>
             </div>
             <div className="landing-overview__item">
-              <div className="landing-overview__value">{openSpotsText}</div>
-              <div className="landing-overview__label">Open spots right now</div>
+              <div className="landing-overview__value">50v50</div>
+              <div className="landing-overview__label">FWA wars &amp; monthly CWL</div>
             </div>
           </section>
 

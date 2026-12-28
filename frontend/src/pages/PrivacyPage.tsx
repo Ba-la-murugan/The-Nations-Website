@@ -11,8 +11,8 @@ export function PrivacyPage() {
       toc={PRIVACY_SECTIONS.map((section) => ({ id: section.id, title: section.title }))}
     >
       {PRIVACY_SECTIONS.map((section) => (
-        <section key={section.id} id={section.id} style={{ marginTop: '28px' }}>
-          <h2 style={{ fontSize: '1.25rem', marginBottom: '10px' }}>{section.title}</h2>
+        <section key={section.id} id={section.id} style={{ marginTop: 'var(--space-8)' }}>
+          <h2 style={{ marginBottom: 'var(--space-3)' }}>{section.title}</h2>
           {section.paragraphs?.map((paragraph) => (
             <p key={paragraph} style={{ color: 'var(--color-muted)' }}>
               {paragraph}
