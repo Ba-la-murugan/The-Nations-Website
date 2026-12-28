@@ -275,7 +275,7 @@ export function ProfilePage() {
                             <strong>{account.name ?? 'Unnamed account'}</strong>{' '}
                             {account.primary ? <Pill tone="accent">Primary</Pill> : null}
                             {account.leagueName ? (
-                              <div className="hint" style={{ fontSize: '11.5px', marginTop: '1px' }}>
+                              <div className="hint" style={{ fontSize: 'var(--text-label)', marginTop: '1px' }}>
                                 {account.leagueName}
                               </div>
                             ) : null}
@@ -334,7 +334,7 @@ export function ProfilePage() {
           </div>
 
           <form className="workspace-panel" onSubmit={addAccount}>
-            <div style={{ fontWeight: 600, marginBottom: '12px', fontSize: '0.92rem' }}>Link another account</div>
+            <div style={{ fontWeight: 600, marginBottom: '12px', fontSize: 'var(--text-body)' }}>Link another account</div>
             <div className="field-row-2">
               <div className="field">
                 <label htmlFor="account-tag">Player tag</label>

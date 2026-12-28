@@ -18,10 +18,10 @@ export function UpgradesPage() {
           />
 
           <div className="workspace-panel" style={{ maxWidth: '640px' }}>
-            <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--color-text)', marginBottom: '6px' }}>
+            <div style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: 'var(--color-text)', marginBottom: '6px' }}>
               Tracker is waiting on game data setup
             </div>
-            <p style={{ margin: '0 0 14px', color: 'var(--color-text-secondary)', fontSize: '13.5px', lineHeight: 1.6 }}>
+            <p style={{ margin: '0 0 14px', color: 'var(--color-text-secondary)', fontSize: 'var(--text-ui)', lineHeight: 1.6 }}>
               Before this tool goes live, the owner is confirming the official village export format
               and item level data source. No pasted export is ever stored or logged until the tracker
               launches.

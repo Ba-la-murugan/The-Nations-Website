@@ -38,10 +38,10 @@ export function MembersNotice() {
   return (
     <div className="page">
       <div className="workspace-panel" style={{ maxWidth: '560px' }}>
-        <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--color-text)', marginBottom: '6px' }}>
+        <div style={{ fontSize: 'var(--text-subsection)', fontWeight: 600, color: 'var(--color-text)', marginBottom: '6px' }}>
           Link your Clash of Clans account to unlock this page
         </div>
-        <p style={{ margin: '0 0 16px', color: 'var(--color-muted)', fontSize: '13.5px', lineHeight: 1.55 }}>
+        <p style={{ margin: '0 0 16px', color: 'var(--color-muted)', fontSize: 'var(--text-ui)', lineHeight: 1.55 }}>
           Join one of our six home clans, sign in, and link your player tag on your profile to unlock the CWL board, clan finder, and FWA base links.
         </p>
         <div className="row" style={{ gap: '8px' }}>

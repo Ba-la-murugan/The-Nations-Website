@@ -215,7 +215,7 @@ export function AdminRolesPage() {
                       <td>
                         <strong>{person.displayName}</strong>
                         {person.accounts.map((account) => (
-                          <div key={account.tag} className="tag" style={{ fontSize: '0.76rem' }}>
+                          <div key={account.tag} className="tag" style={{ fontSize: 'var(--text-label)' }}>
                             {account.tag} · {account.clanName ?? 'no clan'} · {account.rank ?? 'member'}
                           </div>
                         ))}
@@ -301,7 +301,7 @@ export function AdminHelpPage() {
                     <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
                       #{post.number} {post.body.split('\n')[0]?.slice(0, 100) || 'Empty post'}
                     </div>
-                    <div className="hint tabular" style={{ marginTop: '2px', fontSize: '12px' }}>
+                    <div className="hint tabular" style={{ marginTop: '2px', fontSize: 'var(--text-label)' }}>
                       {formatDateTime(post.createdAt)}
                     </div>
                   </div>
@@ -402,7 +402,7 @@ export function AdminHealthPage() {
             </div>
           ) : null}
           <div className="workspace-panel" style={{ marginTop: '24px' }}>
-            <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+            <div style={{ fontWeight: 600, fontSize: 'var(--text-body)', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
               <Shield size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
               Owner command
             </div>

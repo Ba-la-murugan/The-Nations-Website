@@ -85,7 +85,7 @@ export function LoginPage() {
         />
       ) : null}
       <aside className="login-split-v2__aside">
-        <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>The Nations</div>
+        <div style={{ fontSize: 'var(--text-subsection)', fontWeight: 600 }}>The Nations</div>
         <div>
           <h2 style={{ marginBottom: '12px', maxWidth: '22ch' }}>
             Quick sign-in, synced with your clan
@@ -115,7 +115,7 @@ export function LoginPage() {
           {failed || passkeyError ? (
             <div className="state state--error" role="alert" style={{ marginBottom: '16px', padding: '12px 14px' }}>
               <AlertTriangle size={20} aria-hidden="true" style={{ color: 'var(--color-red-text)', flexShrink: 0 }} />
-              <p style={{ margin: 0, fontSize: '0.85rem' }}>
+              <p style={{ margin: 0, fontSize: 'var(--text-ui)' }}>
                 {passkeyError
                   ? passkeyError
                   : reason === 'recent-login'
@@ -160,7 +160,7 @@ export function LoginPage() {
             </button>
             {!link && supportsPasskeys ? (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '4px 0', fontSize: '0.78rem', color: 'var(--color-muted)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '4px 0', fontSize: 'var(--text-small)', color: 'var(--color-muted)' }}>
                   <span style={{ flex: 1, height: '1px', background: 'var(--color-border)' }} />
                   or
                   <span style={{ flex: 1, height: '1px', background: 'var(--color-border)' }} />
@@ -194,7 +194,7 @@ export function LoginPage() {
               borderTop: '1px solid var(--color-border)',
               display: 'flex',
               justifyContent: 'space-between',
-              fontSize: '0.82rem',
+              fontSize: 'var(--text-small)',
             }}
           >
             <Link to="/" tabIndex={isBusy ? -1 : undefined}>← Back to public site</Link>

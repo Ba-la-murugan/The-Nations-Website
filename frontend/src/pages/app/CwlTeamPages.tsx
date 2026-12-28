@@ -295,7 +295,7 @@ export function CwlBotPage() {
 
                   {data.writable ? (
                     <form className="workspace-panel stack" onSubmit={addCommand} style={{ marginTop: '18px' }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--text-body)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <Plus size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
                         Add a command
                       </div>
@@ -398,7 +398,7 @@ export function CwlRulePage() {
                 const levels = draft[league] ?? data.rule.find((row) => row.league === league)?.levels ?? []
                 return (
                   <div key={league} className="workspace-panel">
-                    <div style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '10px' }}>{league}</div>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--text-body)', marginBottom: '10px' }}>{league}</div>
                     <div className="row" style={{ gap: '6px' }}>
                       {Array.from({ length: 23 }, (_, index) => index + 8).map((level) => {
                         const on = levels.includes(level)

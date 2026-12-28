@@ -65,7 +65,7 @@ export function LeadersAnnouncementsPage() {
           />
 
           <form className="workspace-panel stack" onSubmit={submit} style={{ marginBottom: '24px' }}>
-            <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ fontWeight: 600, fontSize: 'var(--text-body)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Megaphone size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
               {editing ? `Editing “${editing.title}”` : 'New announcement'}
             </div>
@@ -98,8 +98,8 @@ export function LeadersAnnouncementsPage() {
                   <article key={item.id} className="hairline-row" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px' }}>
                     <div style={{ minWidth: 0 }}>
                       <strong style={{ color: 'var(--color-text)' }}>{item.title}</strong>
-                      <div className="hint tabular" style={{ marginTop: '2px', fontSize: '12px' }}>{formatDateTime(item.createdAt)}</div>
-                      <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--color-text-secondary)', maxWidth: '68ch', whiteSpace: 'pre-wrap' }}>{item.text}</p>
+                      <div className="hint tabular" style={{ marginTop: '2px', fontSize: 'var(--text-label)' }}>{formatDateTime(item.createdAt)}</div>
+                      <p style={{ margin: '6px 0 0', fontSize: 'var(--text-ui)', color: 'var(--color-text-secondary)', maxWidth: '68ch', whiteSpace: 'pre-wrap' }}>{item.text}</p>
                     </div>
                     <div className="row" style={{ gap: '6px', flexShrink: 0 }}>
                       <button type="button" className="button button--small" onClick={() => { setEditing(item); setTitle(item.title); setText(item.text) }}>
@@ -367,8 +367,8 @@ export function LeadersPlayersPage() {
                     <div className="row" style={{ alignItems: 'center', gap: '12px' }}>
                       <ClanInitial name={clan.name} />
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--color-text)' }}>{cleanText(clan.name, 40)}</div>
-                        <div className="row" style={{ gap: '10px', marginTop: '2px', fontSize: '12.5px', color: 'var(--color-muted)' }}>
+                        <div style={{ fontWeight: 600, fontSize: 'var(--text-subsection)', color: 'var(--color-text)' }}>{cleanText(clan.name, 40)}</div>
+                        <div className="row" style={{ gap: '10px', marginTop: '2px', fontSize: 'var(--text-small)', color: 'var(--color-muted)' }}>
                           <span className="tag">{clan.tag}</span>
                           {clan.memberCount != null ? <span>{plural(clan.memberCount, 'member')}</span> : null}
                           <span>{clan.rosterSize === 0 ? 'No roster yet' : `${plural(clan.rosterSize, 'player')} on roster`}</span>

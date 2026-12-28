@@ -167,7 +167,7 @@ export function HelpListPage() {
 
           {writing ? (
             <form className="workspace-panel stack" onSubmit={submit} style={{ marginBottom: '20px' }}>
-              <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>New Help Desk post</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--text-body)' }}>New Help Desk post</div>
               <MarkdownEditor value={body} onChange={setBody} id="new-help-post" />
               {error ? <div className="ws-notice ws-notice--error" role="alert">{error.message}</div> : null}
               <div className="row" style={{ justifyContent: 'flex-end', gap: '8px' }}>
@@ -213,7 +213,7 @@ export function HelpListPage() {
                     <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
                       #{post.number} {firstLine(post.body) || 'Empty post'}
                     </div>
-                    <div style={{ fontSize: '12.5px', color: 'var(--color-muted)', marginTop: '2px' }}>
+                    <div style={{ fontSize: 'var(--text-small)', color: 'var(--color-muted)', marginTop: '2px' }}>
                       {post.commentCount} {post.commentCount === 1 ? 'reply' : 'replies'} · Opened {formatDateTime(post.createdAt)}
                     </div>
                   </div>
@@ -414,7 +414,7 @@ export function HelpThreadPage() {
         </div>
 
         <form className="workspace-panel stack" style={{ marginTop: '20px' }} onSubmit={addComment}>
-          <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ fontWeight: 600, fontSize: 'var(--text-body)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <MessageSquare size={15} aria-hidden="true" style={{ color: 'var(--color-accent-strong)' }} />
             Add a reply
           </div>

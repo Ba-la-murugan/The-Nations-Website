@@ -141,15 +141,15 @@ function DashboardContent() {
                       <Icon size={16} />
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--color-text)' }}>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--text-body)', color: 'var(--color-text)' }}>
                         {row.title}
                       </div>
-                      <div style={{ fontSize: '0.82rem', color: 'var(--color-muted)', marginTop: '2px' }}>
+                      <div style={{ fontSize: 'var(--text-small)', color: 'var(--color-muted)', marginTop: '2px' }}>
                         {row.desc}
                       </div>
                     </div>
                   </div>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--color-accent-strong)', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 'var(--text-small)', fontWeight: 600, color: 'var(--color-accent-strong)', whiteSpace: 'nowrap' }}>
                     {row.action} →
                   </span>
                 </Link>
@@ -178,14 +178,14 @@ function DashboardContent() {
                   style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px' }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                    <h3 style={{ margin: 0, fontSize: 'var(--text-body)', fontWeight: 600, color: 'var(--color-text)' }}>
                       {item.title}
                     </h3>
-                    <div style={{ marginTop: '4px', fontSize: '0.845rem', color: 'var(--color-muted)', maxWidth: '72ch' }}>
+                    <div style={{ marginTop: '4px', fontSize: 'var(--text-ui)', color: 'var(--color-muted)', maxWidth: '72ch' }}>
                       {linkifyText(item.text)}
                     </div>
                   </div>
-                  <span className="hint tabular" style={{ whiteSpace: 'nowrap', fontSize: '0.75rem', flexShrink: 0 }}>
+                  <span className="hint tabular" style={{ whiteSpace: 'nowrap', fontSize: 'var(--text-label)', flexShrink: 0 }}>
                     {formatDateTime(item.createdAt)}
                   </span>
                 </article>

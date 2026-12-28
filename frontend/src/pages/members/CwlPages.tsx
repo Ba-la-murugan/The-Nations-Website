@@ -120,7 +120,7 @@ function Gate({ state, error, onRetry }: { state: 'members' | 'bot' | 'missing' 
     return (
       <div className="page">
         <div className="card" style={{ maxWidth: '42rem' }}>
-          <h1 style={{ fontSize: '1.5rem' }}>The bot&apos;s data is not available right now.</h1>
+          <h1>The bot&apos;s data is not available right now.</h1>
           <p className="lede" style={{ marginTop: 'var(--space-3)' }}>
             The CWL board reads from the Nations bot. Try again in a few minutes, or ask in BAND.
           </p>
@@ -262,11 +262,11 @@ export function CwlBoardPage() {
                         <tr key={`${row.tag}-${row.month}`}>
                           <td>
                             <strong>{row.name}</strong>
-                            <div className="tag" style={{ fontSize: '0.78rem' }}>{row.tag}</div>
+                            <div className="tag" style={{ fontSize: 'var(--text-label)' }}>{row.tag}</div>
                           </td>
                           <td>
                             {leagueName(row.league)}
-                            <div className="hint" style={{ fontSize: '0.76rem' }}>{row.month}</div>
+                            <div className="hint" style={{ fontSize: 'var(--text-label)' }}>{row.month}</div>
                           </td>
                           <td className="tabular">
                             {showSpots ? (
@@ -428,7 +428,7 @@ export function WhichClanPage() {
           <div className="stack" style={{ maxWidth: '680px' }}>
             {data.leagues.map((league) => (
               <section key={league.league} className="workspace-panel">
-                <div style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '10px' }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--text-body)', marginBottom: '10px' }}>
                   {leagueName(league.league)}
                 </div>
                 {league.clans.length === 0 ? (

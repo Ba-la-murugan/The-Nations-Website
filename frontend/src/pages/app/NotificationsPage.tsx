@@ -254,13 +254,13 @@ export function NotificationsPage() {
                       {item.body}
                     </div>
                     {item.link ? (
-                      <div style={{ fontSize: '12.5px', marginTop: '3px' }}>
+                      <div style={{ fontSize: 'var(--text-small)', marginTop: '3px' }}>
                         <Link to={item.link}>Open →</Link>
                       </div>
                     ) : null}
                   </div>
                 </div>
-                <span className="tabular" style={{ fontSize: '12px', color: 'var(--color-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                <span className="tabular" style={{ fontSize: 'var(--text-label)', color: 'var(--color-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                   {formatDateTime(item.createdAt)}
                 </span>
               </article>
@@ -288,7 +288,7 @@ export function NotificationsPage() {
           <div className="workspace-panel" style={{ marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
             <div>
               <strong style={{ color: 'var(--color-text)' }}>Browser push notifications</strong>
-              <div style={{ fontSize: '12.5px', color: 'var(--color-muted)', marginTop: '2px' }}>
+              <div style={{ fontSize: 'var(--text-small)', color: 'var(--color-muted)', marginTop: '2px' }}>
                 {push === 'unsupported'
                   ? 'Not available in this browser right now. On iPhone and iPad, install the site on the Home Screen first.'
                   : pushOn

@@ -80,7 +80,7 @@ export function DocsShell({
   const sidebarContent = (
     <>
       <div className="row row--between" style={{ paddingBottom: '12px' }}>
-        <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Rules &amp; Docs</span>
+        <span style={{ fontSize: 'var(--text-ui)', fontWeight: 600 }}>Rules &amp; Docs</span>
         <button
           type="button"
           className="icon-button"
@@ -97,7 +97,7 @@ export function DocsShell({
           ref={searchRef}
           type="search"
           className="input"
-          style={{ paddingRight: '52px', fontSize: '0.82rem', minHeight: '34px' }}
+          style={{ paddingRight: '52px', fontSize: 'var(--text-small)', minHeight: '34px' }}
           placeholder="Filter pages..."
           aria-label="Filter rules pages"
           value={query}
@@ -109,7 +109,7 @@ export function DocsShell({
             right: '8px',
             top: '50%',
             transform: 'translateY(-50%)',
-            fontSize: '0.68rem',
+            fontSize: 'var(--text-label)',
             pointerEvents: 'none',
           }}
         >
@@ -119,7 +119,7 @@ export function DocsShell({
 
       <select
         className="select"
-        style={{ marginBottom: '14px', fontSize: '0.82rem', minHeight: '34px' }}
+        style={{ marginBottom: '14px', fontSize: 'var(--text-small)', minHeight: '34px' }}
         aria-label="Filter by section"
         value={groupFilter}
         onChange={(event) => setGroupFilter(event.target.value)}
@@ -160,7 +160,7 @@ export function DocsShell({
                   background: 'none',
                   border: 0,
                   color: 'var(--color-muted)',
-                  fontSize: '0.78rem',
+                  fontSize: 'var(--text-label)',
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
@@ -236,7 +236,7 @@ export function DocsShell({
 
         <div ref={centerRef} className="docs-center-v2">
           <article className="docs-reading-v2">
-            <div style={{ fontSize: '0.8rem', color: 'var(--color-muted)', marginBottom: '12px' }}>
+            <div style={{ fontSize: 'var(--text-small)', color: 'var(--color-muted)', marginBottom: '12px' }}>
               The Nations / {group} / <span style={{ color: 'var(--color-text)' }}>{title}</span>
             </div>
 
@@ -285,7 +285,7 @@ export function DocsShell({
         </div>
 
         <aside className="docs-toc-v2" aria-label="On this page">
-          <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-muted)' }}>
+          <div style={{ fontSize: 'var(--text-small)', fontWeight: 600, color: 'var(--color-muted)' }}>
             On this page
           </div>
           <ul className="docs-toc-v2__list">
@@ -354,14 +354,14 @@ export function DocsHomePage() {
           {featured.map((item) => (
             <Link key={item.route} to={item.route} className="hairline-row-link">
               <div>
-                <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                <div style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: 'var(--color-text)' }}>
                   {item.title}
                 </div>
-                <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+                <p style={{ margin: '2px 0 0', fontSize: 'var(--text-ui)', color: 'var(--color-muted)' }}>
                   {item.summary}
                 </p>
               </div>
-              <span style={{ color: 'var(--color-accent-strong)', fontSize: '0.85rem', fontWeight: 500, flexShrink: 0 }}>
+              <span style={{ color: 'var(--color-accent-strong)', fontSize: 'var(--text-ui)', fontWeight: 600, flexShrink: 0 }}>
                 Read →
               </span>
             </Link>
@@ -372,11 +372,11 @@ export function DocsHomePage() {
       <section id="standards" style={{ marginTop: 'var(--space-8)' }}>
         <h2 style={{ marginBottom: 'var(--space-3)' }}>Standards at a Glance</h2>
         <div style={{ overflowX: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-card)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-ui)' }}>
             <thead>
               <tr style={{ background: 'var(--color-page-2)', borderBottom: '1px solid var(--color-border)' }}>
-                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: '0.78rem' }}>Area</th>
-                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: '0.78rem' }}>What Applies</th>
+                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: 'var(--text-small)' }}>Area</th>
+                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: 'var(--text-small)' }}>What Applies</th>
               </tr>
             </thead>
             <tbody>
@@ -414,25 +414,25 @@ export function DocsHomePage() {
         <div className="hairline-list">
           <Link to="/rules/how-cwl-works" className="hairline-row-link">
             <div>
-              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text)' }}>
+              <div style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: 'var(--color-text)' }}>
                 Monthly CWL Schedule
               </div>
-              <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+              <p style={{ margin: '2px 0 0', fontSize: 'var(--text-ui)', color: 'var(--color-muted)' }}>
                 Timeline of each monthly league season from roster placement to medals.
               </p>
             </div>
-            <span style={{ color: 'var(--color-accent-strong)', fontSize: '0.85rem', fontWeight: 500 }}>Open →</span>
+            <span style={{ color: 'var(--color-accent-strong)', fontSize: 'var(--text-ui)', fontWeight: 600 }}>Open →</span>
           </Link>
           <Link to="/rules/bot-commands" className="hairline-row-link">
             <div>
-              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text)' }}>
+              <div style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: 'var(--color-text)' }}>
                 Bot Commands
               </div>
-              <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+              <p style={{ margin: '2px 0 0', fontSize: 'var(--text-ui)', color: 'var(--color-muted)' }}>
                 Commands supported by The Nations bot in clan chat (requires member login).
               </p>
             </div>
-            <span style={{ color: 'var(--color-accent-strong)', fontSize: '0.85rem', fontWeight: 500 }}>Open →</span>
+            <span style={{ color: 'var(--color-accent-strong)', fontSize: 'var(--text-ui)', fontWeight: 600 }}>Open →</span>
           </Link>
         </div>
       </section>
@@ -466,7 +466,7 @@ export function DocPage() {
       >
         <section id="gate" style={{ marginTop: '24px' }}>
           <div className="card">
-            <h2 style={{ fontSize: '1.125rem', marginBottom: '8px' }}>
+            <h2 style={{ marginBottom: '8px' }}>
               This page is for members of The Nations.
             </h2>
             <p className="card-text">

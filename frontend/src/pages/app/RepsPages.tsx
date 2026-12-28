@@ -119,7 +119,7 @@ export function RepsWarsPage() {
               <div className="row row--between" style={{ marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
                 <div className="row" style={{ gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <InlineClanBadge name={activeName} badgeUrl={badgeByTag.get(activeClan.tag.toUpperCase())} size={24} />
-                  <strong style={{ fontSize: '15px' }}>{activeName}</strong>
+                  <strong style={{ fontSize: 'var(--text-body)' }}>{activeName}</strong>
                   <span className="tag">{activeClan.tag}</span>
                   <Pill tone="green">{plural(activeClan.record.wins, 'win')}</Pill>
                   <Pill tone="red">{plural(activeClan.record.losses, 'loss', 'losses')}</Pill>
@@ -164,7 +164,7 @@ export function RepsWarsPage() {
                           <tr key={`${war.endedAt}-${war.opponentTag}-${index}`}>
                             <td>
                               <strong>{opponent || war.opponentTag}</strong>
-                              {opponent ? <div className="tag" style={{ fontSize: '0.76rem' }}>{war.opponentTag}</div> : null}
+                              {opponent ? <div className="tag" style={{ fontSize: 'var(--text-label)' }}>{war.opponentTag}</div> : null}
                             </td>
                             <td className="tabular">{war.size}v{war.size}</td>
                             <td className="tabular">{war.stars} - {war.opponentStars}</td>

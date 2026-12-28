@@ -152,7 +152,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <span
                       style={{
                         marginLeft: 'auto',
-                        fontSize: '0.72rem',
+                        fontSize: 'var(--text-label)',
                         fontWeight: 600,
                         color: 'var(--color-accent-strong)',
                       }}
@@ -197,7 +197,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             }}
           >
             {!collapsed ? (
-              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-muted)' }}>
+              <span style={{ fontSize: 'var(--text-label)', fontWeight: 600, color: 'var(--color-muted)' }}>
                 Workspace
               </span>
             ) : null}
