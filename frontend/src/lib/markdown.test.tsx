@@ -29,8 +29,12 @@ describe('tags and links', () => {
     expect(leagueName('Crystal League I')).toBe('Crystal League I')
   })
 
-  test('times are shown in IST', () => {
-    expect(formatDateTime('2026-12-06T00:00:00.000Z')).toContain('IST')
+  test('times are formatted in the visitor local timezone and handle invalid input', () => {
+    const formatted = formatDateTime('2026-12-06T00:00:00.000Z')
+    expect(formatted).toContain('2026')
+    expect(formatted).toMatch(/Dec/i)
+    expect(formatDateTime(null)).toBe('Unknown time')
+    expect(formatDateTime('not-a-date')).toBe('Unknown time')
   })
 })
 
