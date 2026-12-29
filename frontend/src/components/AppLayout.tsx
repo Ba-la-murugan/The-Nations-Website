@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
@@ -107,11 +107,31 @@ function ExternalItem({ item, collapsed }: { item: Item; collapsed: boolean }) {
   )
 }
 
+let savedSidebarScrollTop = 0
+let savedSidebarCollapsed = false
+
 export function AppLayout({ children }: { children: ReactNode }) {
   const { viewer } = useSession()
   const { pathname } = useLocation()
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(savedSidebarCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const sidebarRef = useRef<HTMLElement>(null)
+
+  useLayoutEffect(() => {
+    const el = sidebarRef.current
+    if (!el) return
+    const prevBehavior = el.style.scrollBehavior
+    el.style.scrollBehavior = 'auto'
+    el.scrollTop = savedSidebarScrollTop
+    el.style.scrollBehavior = prevBehavior
+  }, [])
+
+  function toggleCollapsed() {
+    setCollapsed((value) => {
+      savedSidebarCollapsed = !value
+      return !value
+    })
+  }
 
   const rank = LEVEL_RANK[viewer?.level ?? 'guest'] ?? 0
   const cwlTeam = viewer?.cwlTeam || viewer?.role === 'admin' || viewer?.role === 'owner'
@@ -185,8 +205,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
       <div className={`workspace-frame${collapsed ? ' is-collapsed' : ''}`}>
         <aside
+          ref={sidebarRef}
           className={`workspace-sidebar${collapsed ? ' is-collapsed' : ''}`}
           aria-label="Workspace navigation"
+          onScroll={(event) => {
+            savedSidebarScrollTop = event.currentTarget.scrollTop
+          }}
         >
           <div
             style={{
@@ -205,7 +229,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               type="button"
               className="icon-button"
               style={{ width: '28px', height: '28px' }}
-              onClick={() => setCollapsed((value) => !value)}
+              onClick={toggleCollapsed}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >

@@ -37,7 +37,8 @@ export function DocsShell({
   const tocIds = toc.map((t) => t.id).join(',')
 
   useEffect(() => {
-    if (centerRef.current) centerRef.current.scrollTop = 0
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    centerRef.current?.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
   }, [currentRoute])
 
   useEffect(() => {

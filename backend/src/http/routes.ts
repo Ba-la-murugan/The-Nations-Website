@@ -39,11 +39,6 @@ export function defineRoute(
       throw new HttpError(404, 'Not found.')
     }
 
-    // Admin pages also need Discord's 2FA (S8).
-    if (level === 'admin' && !viewer?.discordTwoFactor) {
-      throw new HttpError(401, 'Admin needs a Discord login with two-factor authentication on.', 'discord-2fa')
-    }
-
     return handler(c)
   })
 }

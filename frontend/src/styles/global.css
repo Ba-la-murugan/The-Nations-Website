@@ -3326,3 +3326,202 @@ a.card:focus-visible {
     gap: 10px;
   }
 }
+
+/* ==========================================================================
+   Site-Wide Smooth Scrolling & Motion Polish
+   ========================================================================== */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-down-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Smooth scrolling across every scroll container */
+html,
+body,
+.workspace-sidebar,
+.docs-sidebar-v2,
+.docs-center-v2,
+.docs-toc-v2,
+.workspace-table-wrap,
+.table-wrap {
+  scroll-behavior: smooth;
+}
+
+/* Route & view entrance animations */
+.page,
+.updates-page,
+.landing-body,
+.docs-reading-v2,
+.login-split-v2__card,
+.login-split-v2__aside {
+  animation: page-in 240ms var(--ease-out) both;
+}
+
+/* Dialogs, drawers, and notices */
+.confirm-backdrop {
+  animation: fade-in 160ms var(--ease-out) both;
+}
+
+.confirm-dialog {
+  animation: dialog-in 200ms var(--ease-out) both;
+}
+
+.mobile-nav,
+.workspace-mobile-drawer,
+.docs-mobile-drawer,
+.ws-notice,
+.state {
+  animation: slide-down-in 180ms var(--ease-out) both;
+}
+
+/* Sidebar collapse & layout transitions */
+.workspace-frame,
+.docs-shell-v2 {
+  transition: grid-template-columns 200ms var(--ease-out);
+}
+
+/* Interactive controls & cards */
+.button,
+.icon-button,
+.user-chip,
+.about-tab,
+.brand,
+.pill,
+.updates-badge {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+
+.button:active:not(:disabled),
+.icon-button:active:not(:disabled),
+.user-chip:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+.brand:hover .brand__mark {
+  transform: scale(1.04);
+}
+
+.brand__mark {
+  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.card,
+.landing-panel,
+.workspace-panel,
+.stat-strip-v2,
+.updates-info-strip {
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.landing-clan:hover,
+.clan-card:hover {
+  transform: translateY(-2px);
+}
+
+/* Navigation links, rows, and tables */
+.nav__link,
+.workspace-nav-link,
+.hairline-row-link,
+.docs-toc-v2__link,
+.footer-v2__list a,
+.docs__pager a {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.workspace-nav-link:hover,
+.docs-toc-v2__link:hover {
+  transform: translateX(2px);
+}
+
+.hairline-row-link:hover {
+  transform: translateX(2px);
+}
+
+.updates-timeline__item,
+.hairline-row,
+table tbody tr,
+.workspace-table tbody tr {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.input,
+.select,
+textarea {
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page,
+  .updates-page,
+  .landing-body,
+  .docs-reading-v2,
+  .login-split-v2__card,
+  .login-split-v2__aside,
+  .confirm-backdrop,
+  .confirm-dialog,
+  .mobile-nav,
+  .workspace-mobile-drawer,
+  .docs-mobile-drawer,
+  .ws-notice,
+  .state {
+    animation: none !important;
+  }
+
+  .landing-clan:hover,
+  .clan-card:hover,
+  .workspace-nav-link:hover,
+  .docs-toc-v2__link:hover,
+  .hairline-row-link:hover,
+  .brand:hover .brand__mark,
+  .button:active:not(:disabled),
+  .icon-button:active:not(:disabled),
+  .user-chip:active {
+    transform: none !important;
+  }
+}

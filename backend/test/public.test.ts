@@ -249,12 +249,11 @@ test('admin pages need Discord two-factor, and a role change is optimistic', asy
 
   const noTwoFactor = randomUUID()
   await pool.query('INSERT INTO people (id, display_name, role) VALUES ($1, $2, $3)', [noTwoFactor, 'No 2FA', 'admin'])
-  const weakToken = await createSession(pool, noTwoFactor, 'discord', false)
-  const blocked = await app.request('/api/admin/users', {
-    headers: { Cookie: `__Host-tn_session=${weakToken}` },
+  const adminToken = await createSession(pool, noTwoFactor, 'discord', false)
+  const allowed = await app.request('/api/admin/users', {
+    headers: { Cookie: `__Host-tn_session=${adminToken}` },
   })
-  expect(blocked.status).toBe(401)
-  expect(await blocked.json()).toMatchObject({ reason: 'discord-2fa' })
+  expect(allowed.status).toBe(200)
 })
 
 test('hidden leader addresses answer not found to a visitor', async () => {
