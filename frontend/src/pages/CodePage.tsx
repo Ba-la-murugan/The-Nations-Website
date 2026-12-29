@@ -5,17 +5,17 @@ import { DocsShell } from './DocsPage'
 export function CodePage() {
   return (
     <DocsShell
-      currentRoute="/code"
+      currentRoute="/family-rules"
       group="Start Here"
       title="Family Rules"
-      lead="Core expectations for every member across all six clans."
+      lead="Simple ground rules that keep all six clans chill, active, and drama-free."
       toc={[
-        { id: 'rules', title: 'Core Standards' },
-        { id: 'handling', title: 'Enforcement' },
+        { id: 'rules', title: 'The Basics' },
+        { id: 'handling', title: 'How Leaders Handle Issues' },
       ]}
     >
       <section id="rules" style={{ marginTop: 'var(--space-8)' }}>
-        <h2 style={{ marginBottom: 'var(--space-3)' }}>Core Standards</h2>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>The Basics</h2>
         <div className="hairline-list">
           {RULES.map((rule) => (
             <article key={rule.number} className="hairline-row" aria-labelledby={`rule-${rule.number}`}>
@@ -41,16 +41,16 @@ export function CodePage() {
       </section>
 
       <section id="handling" style={{ marginTop: 'var(--space-8)' }}>
-        <h2 style={{ marginBottom: 'var(--space-3)' }}>Enforcement</h2>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>How Leaders Handle Issues</h2>
         <div className="card">
           <p className="card-text">
-            Leaders handle minor issues privately first. Missed attacks or base mix-ups start with a
-            direct reminder in BAND or clan chat so you have a chance to resolve them. Repeated
-            issues or fair-play violations result in removal.
+            Everyone slips up now and then. If you miss a war hit or forget to switch your base, a
+            leader will ping you in BAND or clan chat first so you can fix it. Repeat misses or
+            cheating will get you kicked.
           </p>
           <p className="hint" style={{ marginTop: 'var(--space-3)' }}>
-            Need help with a situation or want to talk to a leader? Open a thread on the{' '}
-            <Link to="/app/help">Help Desk</Link> or review the <Link to="/terms">Terms of Use</Link>.
+            Got a question or want to talk something through with a leader? Open a thread on the{' '}
+            <Link to="/app/help">Help Desk</Link> or check the <Link to="/terms-of-use">Terms of Use</Link>.
           </p>
         </div>
       </section>

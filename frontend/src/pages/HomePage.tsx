@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, LogIn } from 'lucide-react'
-import { BAND_URL } from '../components/Shell'
+import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { ClanBadge, EmptyState } from '../components/ui'
 import { HOME_CLANS } from '../content/site'
 import { clanLink, cleanText } from '../lib/format'
@@ -44,13 +44,13 @@ export function HomePage() {
             CWL, and everything coordinated in BAND.
           </p>
           <div className="landing-hero__actions">
-            <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
+            <a className="button button--band" href={BAND_REDIRECT_PATH} rel="noopener noreferrer" target="_blank">
               <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
               Join The Nations
             </a>
             <Link className="button landing-btn-secondary" to={viewer?.loggedIn ? '/app' : '/login'}>
               <LogIn size={16} aria-hidden="true" />
-              {viewer?.loggedIn ? 'Open dashboard' : 'Member access'}
+              {viewer?.loggedIn ? 'Open dashboard' : 'Member login'}
             </Link>
           </div>
           {!live ? (
@@ -146,7 +146,7 @@ export function HomePage() {
               Join our BAND to find a spot, or read the rules to see how our farm wars and CWL work.
             </p>
             <div className="landing-hero__actions">
-              <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
+              <a className="button button--band" href={BAND_REDIRECT_PATH} rel="noopener noreferrer" target="_blank">
                 <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
                 Join The Nations
               </a>

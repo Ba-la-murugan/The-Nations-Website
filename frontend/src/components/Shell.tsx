@@ -16,19 +16,10 @@ const NAV = [
 ]
 
 export const BAND_URL = 'https://www.band.us/band/64194847/'
+export const BAND_REDIRECT_PATH = '/band'
 
 function BrandMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M12 2.5 21 9v11.5h-6.2V14h-5.6v6.5H3V9l9-6.5Z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path d="M9.4 9.6h5.2v2.2H9.4z" fill="currentColor" />
-    </svg>
-  )
+  return <img src="/images/banner.jpg" alt="" className="brand__img" aria-hidden="true" />
 }
 
 function ThemeToggle() {
@@ -61,16 +52,29 @@ function isDocsPath(pathname: string): boolean {
   return (
     pathname === '/rules' ||
     pathname.startsWith('/rules/') ||
+    pathname === '/family-rules' ||
     pathname === '/code' ||
+    pathname === '/terms-of-use' ||
     pathname === '/terms' ||
+    pathname === '/privacy-policy' ||
     pathname === '/privacy'
   )
 }
 
 function isNavItemActive(itemTo: string, pathname: string): boolean {
   if (pathname === itemTo || pathname.startsWith(`${itemTo}/`)) return true
-  if (itemTo === '/about' && pathname === '/fwa') return true
-  if (itemTo === '/rules' && (pathname === '/code' || pathname === '/terms' || pathname === '/privacy')) return true
+  if (itemTo === '/about' && (pathname === '/about-fwa' || pathname === '/fwa')) return true
+  if (
+    itemTo === '/rules' &&
+    (pathname === '/family-rules' ||
+      pathname === '/code' ||
+      pathname === '/terms-of-use' ||
+      pathname === '/terms' ||
+      pathname === '/privacy-policy' ||
+      pathname === '/privacy')
+  ) {
+    return true
+  }
   return false
 }
 
@@ -229,10 +233,10 @@ export function Header() {
               {item.label}
             </NavLink>
           ))}
-          <NavLink to="/code" className="nav__link">
+          <NavLink to="/family-rules" className="nav__link">
             Family Rules
           </NavLink>
-          <NavLink to="/fwa" className="nav__link">
+          <NavLink to="/about-fwa" className="nav__link">
             About FWA
           </NavLink>
           {viewer?.loggedIn ? (
@@ -300,7 +304,7 @@ export function Footer() {
           <ul className="footer-v2__list">
             <li><Link to="/clans">Home Clans</Link></li>
             <li><Link to="/about">About Us</Link></li>
-            <li><Link to="/fwa">Farm War Alliance</Link></li>
+            <li><Link to="/about-fwa">About FWA</Link></li>
             <li><Link to="/updates">Updates</Link></li>
           </ul>
         </div>
@@ -311,7 +315,7 @@ export function Footer() {
             <li><Link to="/rules">Rules Overview</Link></li>
             <li><Link to="/rules/how-to-join">How to Join</Link></li>
             <li><Link to="/rules/cwl-rules">CWL Rules</Link></li>
-            <li><Link to="/code">Family Rules</Link></li>
+            <li><Link to="/family-rules">Family Rules</Link></li>
           </ul>
         </div>
 
@@ -319,11 +323,11 @@ export function Footer() {
           <h2 className="footer-v2__heading">Community</h2>
           <ul className="footer-v2__list">
             <li>
-              <a href={BAND_URL} rel="noopener noreferrer" target="_blank">BAND</a>
+              <a href={BAND_REDIRECT_PATH} rel="noopener noreferrer" target="_blank">BAND</a>
             </li>
             <li><Link to="/login">Member Login</Link></li>
-            <li><Link to="/terms">Terms of Use</Link></li>
-            <li><Link to="/privacy">Privacy Policy</Link></li>
+            <li><Link to="/terms-of-use">Terms of Use</Link></li>
+            <li><Link to="/privacy-policy">Privacy Policy</Link></li>
           </ul>
         </div>
       </div>

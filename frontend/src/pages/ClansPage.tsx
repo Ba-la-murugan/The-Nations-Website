@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
-import { BAND_URL } from '../components/Shell'
+import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { ClanBadge, ErrorState, LoadingBlock, PageHeader } from '../components/ui'
 import { HOME_CLANS } from '../content/site'
 import { clanLink, cleanText } from '../lib/format'
@@ -144,7 +144,7 @@ export function ClansPage() {
       <div className="clans-join-callout">
         <p>
           Wanna join one of our clans? Please join our{' '}
-          <a href={BAND_URL} rel="noopener noreferrer" target="_blank">
+          <a href={BAND_REDIRECT_PATH} rel="noopener noreferrer" target="_blank">
             BAND
           </a>
           .

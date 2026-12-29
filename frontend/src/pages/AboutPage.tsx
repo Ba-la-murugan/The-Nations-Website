@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ExternalLink } from 'lucide-react'
-import { BAND_URL } from '../components/Shell'
+import { BAND_REDIRECT_PATH } from '../components/Shell'
 
 const ABOUT_ACTIVITIES = [
   {
@@ -132,10 +132,7 @@ export function AboutPage({ initialTab = 'us' }: { initialTab?: 'us' | 'fwa' }) 
           </section>
 
           <section style={{ padding: 'var(--space-8) 0' }}>
-            <h2 style={{ marginBottom: 'var(--space-2)' }}>What to expect when you join</h2>
-            <p className="hint" style={{ marginBottom: 'var(--space-5)' }}>
-              How life across our six home clans works day to day.
-            </p>
+            <h2 style={{ marginBottom: 'var(--space-5)' }}>What to expect when you join</h2>
             <div>
               {ABOUT_EXPECT.map((item) => (
                 <div key={item.num} className="about-split-row">
@@ -158,7 +155,7 @@ export function AboutPage({ initialTab = 'us' }: { initialTab?: 'us' | 'fwa' }) 
               open spot, or ask a question.
             </p>
             <div className="row" style={{ marginTop: 'var(--space-5)' }}>
-              <a className="button button--band" href={BAND_URL} rel="noopener noreferrer" target="_blank">
+              <a className="button button--band" href={BAND_REDIRECT_PATH} rel="noopener noreferrer" target="_blank">
                 <img src="/images/band-icon.png" alt="" className="band-icon" aria-hidden="true" />
                 Join The Nations
               </a>

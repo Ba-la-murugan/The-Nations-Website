@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { BAND_URL } from '../components/Shell'
+import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { ErrorState, LoadingBlock } from '../components/ui'
 import { formatDate, formatTime } from '../lib/format'
 import { useApi } from '../lib/useApi'
@@ -128,7 +128,7 @@ export function PulsePage() {
         <div className="updates-info-strip__actions">
           <a
             className="button button--band button--small"
-            href={BAND_URL}
+            href={BAND_REDIRECT_PATH}
             rel="noopener noreferrer"
             target="_blank"
           >

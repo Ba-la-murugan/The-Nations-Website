@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Fingerprint } from 'lucide-react'
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
-import { BAND_URL } from '../components/Shell'
+import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { DiscordMark, GoogleMark } from '../components/BrandIcons'
 import { api, ApiFailure } from '../lib/api'
 import { useSession } from '../lib/session'
@@ -88,7 +88,7 @@ export function LoginPage() {
         <div style={{ fontSize: 'var(--text-subsection)', fontWeight: 600 }}>The Nations</div>
         <div>
           <h2 style={{ marginBottom: '12px', maxWidth: '22ch' }}>
-            Quick sign-in, synced with your clan
+            Quick Sign-in
           </h2>
           <p style={{ color: 'var(--color-muted)', maxWidth: '44ch' }}>
             Sign in with Google, BAND, Discord, or a device passkey. Link your Clash of Clans tag
@@ -181,7 +181,7 @@ export function LoginPage() {
 
           <p className="hint" style={{ marginTop: '16px' }}>
             New to The Nations?{' '}
-            <a href={BAND_URL} rel="noopener noreferrer" target="_blank" tabIndex={isBusy ? -1 : undefined}>
+            <a href={BAND_REDIRECT_PATH} rel="noopener noreferrer" target="_blank" tabIndex={isBusy ? -1 : undefined}>
               Join The Nations
             </a>{' '}
             on BAND first, then sign in here.
@@ -198,7 +198,7 @@ export function LoginPage() {
             }}
           >
             <Link to="/" tabIndex={isBusy ? -1 : undefined}>← Back to public site</Link>
-            <Link to="/privacy" style={{ color: 'var(--color-muted)' }} tabIndex={isBusy ? -1 : undefined}>
+            <Link to="/privacy-policy" style={{ color: 'var(--color-muted)' }} tabIndex={isBusy ? -1 : undefined}>
               Privacy
             </Link>
           </div>

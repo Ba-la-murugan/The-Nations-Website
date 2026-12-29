@@ -307,7 +307,7 @@ export function DocsShell({
 }
 
 export function DocsHomePage() {
-  const featuredRoutes = ['/code', '/rules/how-to-join', '/rules/cwl-rules', '/rules/faq']
+  const featuredRoutes = ['/family-rules', '/rules/how-to-join', '/rules/cwl-rules', '/rules/faq']
   const featured = featuredRoutes
     .map((route) => DOCS.find((item) => item.route === route))
     .filter((item): item is (typeof DOCS)[number] => Boolean(item))
@@ -317,39 +317,39 @@ export function DocsHomePage() {
       currentRoute="/rules"
       group="Start Here"
       title="Rules Overview"
-      lead="Standards and guides for members of The Nations. Start with the Family Rules and Joining Guide, then review the CWL policies."
+      lead="Everything you need to know to settle in, farm smooth FWA wars, and crush monthly CWL with The Nations."
       toc={[
-        { id: 'start', title: 'Getting Started' },
-        { id: 'guides', title: 'Core Guides' },
-        { id: 'standards', title: 'Standards at a Glance' },
-        { id: 'more', title: 'Additional Pages' },
+        { id: 'start', title: 'New Here?' },
+        { id: 'guides', title: 'Main Guides' },
+        { id: 'standards', title: 'The Quick Version' },
+        { id: 'more', title: 'More Pages' },
       ]}
     >
       <section id="start" style={{ marginTop: 'var(--space-8)' }}>
-        <h2 style={{ marginBottom: 'var(--space-3)' }}>Getting Started</h2>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>New Here?</h2>
         <p style={{ color: 'var(--color-muted)' }}>
-          New to The Nations? Review the Family Rules, pick a home clan with open spots, and check
-          in on our shared BAND group. Once you are in a clan, sign in with Google, BAND, or Discord
-          and link your Clash of Clans tag so the site assigns your member level automatically.
+          Welcome to The Nations. Give the Family Rules a quick read, pick any home clan with an
+          open spot, and hop into our shared BAND group. Once you are in a clan, sign in with
+          Google, BAND, or Discord and link your Clash tag to use the CWL board, FWA base links,
+          and Help Desk.
         </p>
         <ol>
           <li>
-            Review the <Link to="/code">Family Rules</Link> covering expectations across all six
-            clans.
+            Read the <Link to="/family-rules">Family Rules</Link> so you know how all six clans run.
           </li>
           <li>
-            Select an open clan on the <Link to="/clans">Home Clans</Link> page and send an in-game
-            join request.
+            Pick a clan with an open spot on <Link to="/clans">Home Clans</Link> and send a join
+            request in-game.
           </li>
           <li>
-            Set up an approved FWA war base from the <Link to="/fwa">About FWA</Link> tab before
-            your first war.
+            Grab an FWA war base from <Link to="/about-fwa">About FWA</Link> and set it before your
+            first war starts.
           </li>
         </ol>
       </section>
 
       <section id="guides" style={{ marginTop: 'var(--space-8)' }}>
-        <h2 style={{ marginBottom: 'var(--space-3)' }}>Core Guides</h2>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>Main Guides</h2>
         <div className="hairline-list">
           {featured.map((item) => (
             <Link key={item.route} to={item.route} className="hairline-row-link">
@@ -370,38 +370,38 @@ export function DocsHomePage() {
       </section>
 
       <section id="standards" style={{ marginTop: 'var(--space-8)' }}>
-        <h2 style={{ marginBottom: 'var(--space-3)' }}>Standards at a Glance</h2>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>The Quick Version</h2>
         <div style={{ overflowX: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-card)' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-ui)' }}>
             <thead>
               <tr style={{ background: 'var(--color-page-2)', borderBottom: '1px solid var(--color-border)' }}>
-                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: 'var(--text-small)' }}>Area</th>
-                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: 'var(--text-small)' }}>What Applies</th>
+                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: 'var(--text-small)' }}>Part of the Game</th>
+                <th style={{ textAlign: 'left', padding: '10px 14px', color: 'var(--color-muted)', fontSize: 'var(--text-small)' }}>How We Do It</th>
               </tr>
             </thead>
             <tbody>
               <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                 <td style={{ padding: '12px 14px', fontWeight: 600 }}>FWA Wars</td>
                 <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
-                  Keep your war preference green, use an approved FWA base, and follow clan mail for win or loss calls.
+                  Keep your war badge green, rock an approved FWA base, and check clan mail for win or loss calls.
                 </td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                 <td style={{ padding: '12px 14px', fontWeight: 600 }}>Monthly CWL</td>
                 <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
-                  Played in separate throwaway clans so you can participate in both CWL and FWA wars at the same time.
+                  We spin CWL in separate throwaway clans so you can grab CWL medals and FWA war loot at the same time.
                 </td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                 <td style={{ padding: '12px 14px', fontWeight: 600 }}>Clan Games &amp; Raids</td>
                 <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
-                  Contribute each month so every home clan hits max tiers and steady raid medals.
+                  Pitch in every month and weekend so all six clans max Clan Games and stack raid medals.
                 </td>
               </tr>
               <tr>
-                <td style={{ padding: '12px 14px', fontWeight: 600 }}>Communication</td>
+                <td style={{ padding: '12px 14px', fontWeight: 600 }}>Real Life</td>
                 <td style={{ padding: '12px 14px', color: 'var(--color-muted)' }}>
-                  Real life comes first. Send a quick update in BAND whenever you need time away.
+                  Real life always comes first. Just drop a quick note in BAND if you are going to be busy.
                 </td>
               </tr>
             </tbody>
@@ -410,15 +410,15 @@ export function DocsHomePage() {
       </section>
 
       <section id="more" style={{ marginTop: 'var(--space-8)' }}>
-        <h2 style={{ marginBottom: 'var(--space-3)' }}>Additional Pages</h2>
+        <h2 style={{ marginBottom: 'var(--space-3)' }}>More Pages</h2>
         <div className="hairline-list">
-          <Link to="/rules/how-cwl-works" className="hairline-row-link">
+          <Link to="/rules/monthly-cwl-schedule" className="hairline-row-link">
             <div>
               <div style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: 'var(--color-text)' }}>
                 Monthly CWL Schedule
               </div>
               <p style={{ margin: '2px 0 0', fontSize: 'var(--text-ui)', color: 'var(--color-muted)' }}>
-                Timeline of each monthly league season from roster placement to medals.
+                How each monthly CWL week runs from signups to medals.
               </p>
             </div>
             <span style={{ color: 'var(--color-accent-strong)', fontSize: 'var(--text-ui)', fontWeight: 600 }}>Open →</span>
@@ -429,7 +429,7 @@ export function DocsHomePage() {
                 Bot Commands
               </div>
               <p style={{ margin: '2px 0 0', fontSize: 'var(--text-ui)', color: 'var(--color-muted)' }}>
-                Commands supported by The Nations bot in clan chat (requires member login).
+                Handy commands you can use with The Nations bot (sign in to view).
               </p>
             </div>
             <span style={{ color: 'var(--color-accent-strong)', fontSize: 'var(--text-ui)', fontWeight: 600 }}>Open →</span>
@@ -462,7 +462,7 @@ export function DocPage() {
         group={page.group}
         title={page.title}
         lead={page.summary}
-        toc={[{ id: 'gate', title: 'Member Access' }]}
+        toc={[{ id: 'gate', title: 'Members Only' }]}
       >
         <section id="gate" style={{ marginTop: '24px' }}>
           <div className="card">
@@ -471,7 +471,7 @@ export function DocPage() {
             </h2>
             <p className="card-text">
               Join one of our home clans, sign in with Google, BAND, Discord, or a passkey, and link
-              your Clash account to view live bot commands.
+              your Clash tag to see the live bot commands.
             </p>
             <div className="row" style={{ marginTop: 'var(--space-4)' }}>
               <Link className="button button--small" to="/clans">

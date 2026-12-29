@@ -4,10 +4,10 @@ import { DocsShell } from './DocsPage'
 export function TermsPage() {
   return (
     <DocsShell
-      currentRoute="/terms"
+      currentRoute="/terms-of-use"
       group="Legal"
       title="Terms of Use"
-      lead="The rules and expectations for using this site."
+      lead="The short, plain-English rules for using The Nations site."
       toc={TERMS_SECTIONS.map((section) => ({ id: section.id, title: section.title }))}
     >
       {TERMS_SECTIONS.map((section) => (

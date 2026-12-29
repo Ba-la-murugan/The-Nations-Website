@@ -96,6 +96,7 @@ export function handleError<E extends { Variables: { requestId?: string } }>(
 }
 
 const NO_LIMIT = new Set(['/api/live', '/api/health'])
+const BAND_URL = 'https://www.band.us/band/64194847/'
 
 export function createApp(pool: Pool, options: AppOptions = {}) {
   const app = new Hono<Env>()
@@ -215,6 +216,9 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
   registerAdminRoutes(app, pool, services)
   registerInternalRoutes(app, pool, services)
   registerLeaderRoutes(app, pool, services)
+
+  // Clean short link for The Nations BAND group (e.g. https://thenations.app/band).
+  app.get('/band', (c) => c.redirect(BAND_URL, 302))
 
   // The pages come last, after every /api/ address, so the API always wins
   // (DEC-01, T-P1-04). Without the folder the API still runs, which is what

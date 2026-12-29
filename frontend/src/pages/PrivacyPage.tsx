@@ -4,10 +4,10 @@ import { DocsShell } from './DocsPage'
 export function PrivacyPage() {
   return (
     <DocsShell
-      currentRoute="/privacy"
+      currentRoute="/privacy-policy"
       group="Legal"
       title="Privacy Policy"
-      lead="What the site keeps, why, and how to remove it."
+      lead="What this site saves, why we need it, and how you can wipe it anytime."
       toc={PRIVACY_SECTIONS.map((section) => ({ id: section.id, title: section.title }))}
     >
       {PRIVACY_SECTIONS.map((section) => (

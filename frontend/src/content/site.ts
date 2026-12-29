@@ -20,38 +20,38 @@ export const HOME_CLANS: ClanSeed[] = [
 export const RULES = [
   {
     number: '01',
-    title: 'Respect everyone',
-    text: 'Treat members, opponents, and guests with respect. Harassment, hate speech, and personal attacks are not tolerated in clan chat, BAND, or Discord.',
+    title: 'Keep it chill and respectful',
+    text: 'Treat clanmates, guests, and opposing clans with respect. No drama, harassment, hate speech, or personal attacks in clan chat, BAND, or Discord.',
     details: [
-      'Keep disagreements constructive and bring personal disputes to a leader privately.',
-      'Do not provoke or trash-talk opposing clans or FWA partners during arranged matches.',
+      'If something bugs you, message a leader privately instead of starting an argument in chat.',
+      'Never trash-talk opposing clans or FWA partners during wars.',
     ],
   },
   {
     number: '02',
-    title: 'Stay active and communicate',
-    text: 'Use your war attacks on schedule, contribute to Clan Games and Raid Weekends, and notify a leader whenever real life keeps you away.',
+    title: 'Stay active and give a heads-up',
+    text: 'Get your war hits in, pitch in on Clan Games and Raid Weekends, and let a leader know in BAND whenever real life gets busy.',
     details: [
-      'Follow pinned war mail and complete your hits within the announced window.',
-      'Real life comes first: a quick heads-up in BAND keeps your roster spot secure.',
+      'Check clan mail before attacking and get your hits done on time.',
+      'Real life always comes first: a quick heads-up in BAND saves your spot.',
     ],
   },
   {
     number: '03',
-    title: 'Follow war and CWL plans',
-    text: 'Maintain an approved FWA war base for farm wars, follow win/loss instructions, and move to your assigned CWL clan on schedule.',
+    title: 'Follow FWA and CWL calls',
+    text: 'Keep an approved FWA war base active for farm wars, follow win or loss clan mail, and hop into your CWL clan when league week kicks off.',
     details: [
-      'Do not bring a standard war base into an FWA match without checking with a leader.',
-      'During CWL, use your strongest armies and follow your clan leader’s target assignments.',
+      'Never leave a regular war base up in an FWA match.',
+      'During CWL, switch to a real war base, bring your strongest army, and follow your CWL leader’s calls.',
     ],
   },
   {
     number: '04',
-    title: 'Fair play',
-    text: 'Comply with Supercell’s Terms of Service at all times. Hacks, mods, bots, purchased accounts, and unauthorized third-party tools are strictly prohibited.',
+    title: 'Play fair',
+    text: 'Stick to Supercell’s Fair Play rules. No bots, mods, hacks, or bought accounts.',
     details: [
-      'Only play accounts you personally own and control.',
-      'Any fair-play violation puts the family at risk and results in immediate removal.',
+      'Only play accounts that are genuinely yours.',
+      'Cheating puts the whole family at risk and means an instant kick.',
     ],
   },
 ]
@@ -81,18 +81,18 @@ export const DOCS: DocPage[] = [
     title: 'Rules Overview',
     group: 'Start Here',
     summary:
-      'Standards and guides for members of The Nations. Start with the Family Rules and Joining Guide, then review the CWL policies.',
+      'Everything you need to know to settle in, farm smooth FWA wars, and crush monthly CWL with The Nations.',
     sections: [],
   },
   {
-    slug: 'code',
-    route: '/code',
+    slug: 'family-rules',
+    route: '/family-rules',
     title: 'Family Rules',
     group: 'Start Here',
-    summary: 'Core expectations for every member across all six clans.',
+    summary: 'Simple ground rules that keep all six clans chill, active, and drama-free.',
     sections: [
-      { id: 'rules', title: 'Core Standards' },
-      { id: 'handling', title: 'Enforcement' },
+      { id: 'rules', title: 'The Basics' },
+      { id: 'handling', title: 'How Leaders Handle Issues' },
     ],
   },
   {
@@ -101,37 +101,36 @@ export const DOCS: DocPage[] = [
     title: 'How to Join',
     group: 'Start Here',
     summary:
-      'Choose a clan with open spots, send an in-game request, check in on BAND, and link your Clash account.',
+      'Pick a clan with an open spot, request in-game, say hi in BAND, and set up your FWA base.',
     sections: [
       {
         id: 'pick',
-        title: 'Pick a Clan',
+        title: 'Pick a Home Clan',
         paragraphs: [
-          'Open the Home Clans page and choose a clan with open spots. All six clans share the same BAND group, the same FWA war schedule, and the same CWL pool, so you can pick whichever home clan has room for you.',
+          'Check out the Home Clans page and pick any clan with an open spot. All six clans share the same BAND group, FWA war schedule, and monthly CWL pool, so you cannot pick wrong.',
         ],
       },
       {
         id: 'request',
-        title: 'Send a Request',
+        title: 'Jump In',
         steps: [
-          'Click the clan tag on the Home Clans page to open it directly in Clash of Clans.',
-          'Send an in-game join request. If a clan happens to be full, pick another home clan with open spots.',
-          'Join our shared BAND group and say hello so a leader can welcome you and verify your base.',
+          'Tap the clan tag on the Home Clans page to open the clan straight in Clash of Clans.',
+          'Send a join request. If one clan is full, just try another home clan with room.',
+          'Join our shared BAND group and drop a quick hello so a leader can welcome you and check your FWA base.',
         ],
       },
       {
         id: 'fwa-prep',
-        title: 'Prepare Your FWA Base',
+        title: 'Set Your FWA Base',
         paragraphs: [
-          'Before your first war starts, copy an approved FWA base layout for your Town Hall level and set it as your active war base. Make sure your in-game war preference stays green so leaders can include you in every 50v50 search.',
+          'Before your first war starts, copy an approved FWA layout for your Town Hall and set it as your active war base. Keep your in-game war badge green so leaders can put you in every 50v50 search.',
         ],
       },
       {
         id: 'after',
-        title: 'After You Join',
+        title: 'Once You Are In',
         paragraphs: [
-          'Log in on this site with Google, BAND, or Discord (and optionally add a device passkey in your Profile), then link your Clash of Clans account using your in-game API token. Linking unlocks the CWL board, base links, and Help Desk.',
-          'Your access level comes directly from the game: a Co-Leader in a home clan gets the leaders area, and every other member gets the members pages. It refreshes automatically whenever your in-game rank changes.',
+          'Sign in on this site with Google, BAND, or Discord (and add a passkey in Profile if you like), then link your Clash tag using your in-game API token. That unlocks the CWL board, FWA base links, and Help Desk.',
         ],
       },
     ],
@@ -141,48 +140,41 @@ export const DOCS: DocPage[] = [
     route: '/rules/faq',
     title: 'FAQ',
     group: 'Start Here',
-    summary: 'Answers to common questions about joining, wars, and site access.',
+    summary: 'Quick answers about joining, FWA wars, CWL, and using this site.',
     sections: [
       {
         id: 'accounts',
-        title: 'Do I need an account to browse the site?',
+        title: 'Do I need to log in to browse the site?',
         paragraphs: [
-          'No. Every public page is open to everyone without logging in. An account is only needed for the dashboard, CWL board, base links, and Help Desk. You can sign in with Google, BAND, Discord, or a passkey. The site never asks for a password.',
+          'Nope. All the public pages are open to everyone. You only need to sign in if you want to use the dashboard, CWL board, FWA base links, or Help Desk. Sign in with Google, BAND, Discord, or a passkey, with no passwords needed.',
         ],
       },
       {
         id: 'linking',
-        title: 'Why link my Clash of Clans account?',
+        title: 'Why link my Clash of Clans tag?',
         paragraphs: [
-          'Linking proves which in-game account is yours and automatically unlocks the CWL board, FWA base links, and your member or Co-Leader access level. Your in-game API token is checked once and never saved.',
+          'Linking proves which Clash account is yours so you can use the CWL board, FWA base links, and Help Desk. Your in-game API token is checked once and never saved.',
         ],
       },
       {
         id: 'dual-wars',
-        title: 'Can I play both FWA wars and CWL at the same time?',
+        title: 'Can I do both FWA wars and CWL at the same time?',
         paragraphs: [
-          'Yes. We run monthly CWL in separate throwaway clans so you can get all seven CWL war days while still staying in your home clan’s 50v50 FWA wars.',
-        ],
-      },
-      {
-        id: 'access-level',
-        title: 'Why did my access level change?',
-        paragraphs: [
-          'Your access level follows your in-game clan and rank. If you leave a home clan, access stays active for 7 more days before returning to Guest. Rejoining restores it automatically at the next refresh.',
+          'Yes! We run CWL in separate throwaway clans every month, so you can play all seven CWL days and still stay in your home clan’s 50v50 FWA wars at the same time.',
         ],
       },
       {
         id: 'heroes',
-        title: 'Do my heroes need to be awake for FWA wars?',
+        title: 'Do my heroes need to be up for FWA wars?',
         paragraphs: [
-          'No. You can keep all of your heroes upgrading non-stop during FWA farm wars. Just follow clan mail and use both attacks.',
+          'Not at all. Keep your heroes upgrading non-stop during FWA farm wars. Just read clan mail and drop both attacks.',
         ],
       },
       {
         id: 'help',
-        title: 'Where do I ask for help or report an issue?',
+        title: 'Need a hand or want to message a leader?',
         paragraphs: [
-          'Open a private thread on the Help Desk inside your dashboard (visible only to you and the admins), or message a leader in BAND.',
+          'Open a private thread on the Help Desk inside your dashboard (only you and the admins can see it), or ping a leader in BAND.',
         ],
       },
     ],
@@ -192,70 +184,70 @@ export const DOCS: DocPage[] = [
     route: '/rules/cwl-rules',
     title: 'CWL Rules',
     group: 'Clan War Leagues',
-    summary: 'Guidelines for monthly Clan War Leagues across the family.',
+    summary: 'How monthly Clan War Leagues work across The Nations.',
     sections: [
       {
         id: 'how-we-run',
-        title: 'Dual War Setup',
+        title: 'CWL + FWA Together',
         paragraphs: [
-          'We spin up separate throwaway clans each month specifically for Clan War Leagues. That way you can play all seven CWL war days and still stay in your home clan’s 50v50 FWA wars at the same time.',
+          'Every month we spin up separate throwaway clans just for CWL. That way you can fight all seven CWL days and still farm 50v50 FWA wars in your home clan at the same time.',
         ],
       },
       {
         id: 'signup',
-        title: 'Rosters & Placement',
+        title: 'Rosters & Spots',
         bullets: [
-          'The CWL team assigns players into throwaway clans matched by Town Hall strength and activity.',
-          'Confirm your spot before the roster locks; late entries are placed on the waiting list if spots open up.',
-          'One main account per person in CWL unless a leader requests an alt to round out a roster.',
+          'The CWL team sorts everyone into throwaway clans matched by Town Hall strength and activity.',
+          'Confirm your spot before rosters lock; late signups go on the waitlist in case a spot opens up.',
+          'One main account per player in CWL unless a leader asks for an alt to fill a roster.',
         ],
       },
       {
         id: 'attacks',
-        title: 'Attack Rules',
+        title: 'Battle Day Rules',
         bullets: [
-          'Use your attack every war day. Missed attacks are tracked by the CWL team.',
-          'Follow targets called by your CWL clan leader. Do not hit a base already claimed by a clanmate.',
-          'Bring a real war base and your strongest army during CWL (do not leave an FWA layout active in CWL).',
-          'If real life comes up, tell a leader before the war day ends so someone can cover or adjust.',
+          'Get your hit in every war day. Missed attacks are tracked by the CWL team.',
+          'Follow the targets called by your CWL clan leader and do not steal a base someone else called.',
+          'Switch to a real war base and bring your best army for CWL (do not leave an FWA base active).',
+          'If real life pops up, message a leader before the war day ends so we can cover for you.',
         ],
       },
       {
         id: 'fairplay',
-        title: 'Fair Play & Medals',
+        title: 'Medals & Bonuses',
         paragraphs: [
-          'CWL is competitive play. Every member who hits earns league medals based on stars and clan standing, and bonus medals go to active, reliable attackers who followed the plan. All Family Rules apply in full.',
+          'CWL is where we play to win. Everyone who attacks earns league medals based on stars and clan rank, and bonus medals go to active, reliable hitters who followed the plan. All Family Rules still apply.',
         ],
       },
     ],
   },
   {
-    slug: 'how-cwl-works',
-    route: '/rules/how-cwl-works',
+    slug: 'monthly-cwl-schedule',
+    route: '/rules/monthly-cwl-schedule',
     title: 'Monthly CWL Schedule',
     group: 'Clan War Leagues',
-    summary: 'What to expect before, during, and after each Clan War Leagues season.',
+    summary: 'How each monthly CWL week runs from signups to medals.',
     sections: [
       {
         id: 'before',
-        title: 'Before the Season',
+        title: 'Before CWL Starts',
         paragraphs: [
-          'Clan War Leagues run for one week at the start of every month. A few days ahead of time, the CWL team opens placement and sorts players into throwaway league clans matched to their Town Hall level.',
-          'Make sure your heroes are ready if possible, and switch one of your war layout slots to a real defensive base for CWL attacks.',
+          'CWL runs for one week at the start of each month. A few days before signup opens, the CWL team sorts players into throwaway league clans matched to their Town Hall level.',
+          'Try to have your heroes awake if you can, and keep a real defensive layout ready in one of your war base slots.',
         ],
       },
       {
         id: 'during',
-        title: 'During the Week',
+        title: 'During League Week',
         paragraphs: [
-          'Each CWL clan fights one war per day for seven days. Because CWL runs inside separate throwaway clans, you can hop over for your CWL attack, swap back to your home clan for your FWA hits, and earn loot and medals from both.',
+          'Each CWL clan fights one war a day for seven days. Since CWL runs in throwaway clans, you can hop over to drop your CWL hit, jump back to your home clan for your FWA attacks, and stack loot and medals from both.',
         ],
       },
       {
         id: 'after',
-        title: 'After the Week',
+        title: 'After the Final War',
         paragraphs: [
-          'Final standings decide league medals and bonus distributions. Once the final war wraps up, everyone returns full-time to their home clans until the next month begins.',
+          'Final standings decide league medals and bonus payouts. Once Day 7 wraps up, everyone heads back full-time to their home clans until next month.',
         ],
       },
     ],
@@ -265,32 +257,32 @@ export const DOCS: DocPage[] = [
     route: '/rules/bot-commands',
     title: 'Bot Commands',
     group: 'Members',
-    summary: 'Commands supported by The Nations bot in clan chat.',
+    summary: 'Handy commands supported by The Nations bot.',
     membersOnly: true,
     sections: [
       {
         id: 'commands',
-        title: 'Clan Chat Commands',
+        title: 'Using the Bot',
         paragraphs: [
-          'The Nations bot answers commands in clan chat for verified family members. Sign in and link your Clash of Clans account to view live commands and CWL updates.',
+          'The Nations bot answers commands for family members. Sign in and link your Clash tag to see the live list of commands and CWL updates.',
         ],
       },
     ],
   },
   {
-    slug: 'terms',
-    route: '/terms',
+    slug: 'terms-of-use',
+    route: '/terms-of-use',
     title: 'Terms of Use',
     group: 'Legal',
-    summary: 'The rules and expectations for using this site.',
+    summary: 'The short, plain-English rules for using The Nations site.',
     sections: [],
   },
   {
-    slug: 'privacy',
-    route: '/privacy',
+    slug: 'privacy-policy',
+    route: '/privacy-policy',
     title: 'Privacy Policy',
     group: 'Legal',
-    summary: 'What the site keeps, why, and how to remove it.',
+    summary: 'What this site saves, why we need it, and how you can wipe it anytime.',
     sections: [],
   },
 ]
@@ -298,23 +290,23 @@ export const DOCS: DocPage[] = [
 export const TERMS_SECTIONS: DocSection[] = [
   {
     id: 'service',
-    title: 'The Service',
+    title: 'About This Site',
     paragraphs: [
-      'The Nations website is a free, unofficial community site for The Nations Clash of Clans family. It is not affiliated with or endorsed by Supercell.',
+      'The Nations site is a free, fan-run community site for The Nations Clash of Clans family. It is unofficial and not affiliated with or endorsed by Supercell.',
     ],
   },
   {
     id: 'account',
     title: 'Your Account',
     paragraphs: [
-      'You sign in with Google, BAND, Discord, or a device passkey. You are responsible for keeping that account secure, and you may delete your profile and all personal data at any time.',
+      'You sign in with Google, BAND, Discord, or a device passkey. Keep your login safe, and remember you can delete your profile and all your data here anytime.',
     ],
   },
   {
     id: 'content',
-    title: 'Content You Post',
+    title: 'What You Post',
     paragraphs: [
-      'You keep ownership of what you write. Do not post unlawful, hateful, or harassing content, or anyone else’s private information.',
+      'Anything you write stays yours. Just keep it clean: no illegal, hateful, or harassing posts, and never share someone else’s private info.',
     ],
   },
 ]
@@ -322,23 +314,23 @@ export const TERMS_SECTIONS: DocSection[] = [
 export const PRIVACY_SECTIONS: DocSection[] = [
   {
     id: 'what-we-keep',
-    title: 'What We Keep',
+    title: 'What We Save',
     paragraphs: [
-      'Your sign-in provider (Google, BAND, or Discord) user ID, display name, avatar, any passkey public keys you choose to add, linked Clash tags, Help Desk posts, and notification preferences. No email or password is stored.',
+      'We only keep what the site needs to work: your sign-in provider ID (Google, BAND, or Discord), display name, avatar, any passkey public keys you add, linked Clash tags, Help Desk posts, and notification settings. We never store emails or passwords.',
     ],
   },
   {
     id: 'cookies',
     title: 'Cookies & Storage',
     paragraphs: [
-      'One HttpOnly, Secure session cookie keeps you signed in (plus a short-lived cookie during passkey sign-in). Local storage keeps only your chosen theme. There are no advertising or analytics trackers.',
+      'One secure session cookie keeps you logged in (plus a short-lived cookie during passkey sign-in). Local storage only remembers your dark or light theme. Zero ads, zero analytics, zero tracking.',
     ],
   },
   {
     id: 'retention',
-    title: 'Retention & Deletion',
+    title: 'How Long We Keep It',
     paragraphs: [
-      'Sessions end after 30 days idle or 90 days total. Notifications clear after 30 days. Deleting your account wipes your logins, passkeys, Clash links, notifications, and Help Desk threads immediately.',
+      'Sessions expire after 30 days idle or 90 days total, and old notifications clear after 30 days. Deleting your account wipes your logins, passkeys, Clash links, notifications, and Help Desk threads right away.',
     ],
   },
 ]

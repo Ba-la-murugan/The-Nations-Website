@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Navigate, Routes, Route, useLocation, useParams } from 'react-router-dom'
-import { Shell } from './components/Shell'
+import { BAND_URL, Shell } from './components/Shell'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
 import { ClansPage } from './pages/ClansPage'
@@ -31,7 +31,29 @@ import {
 
 function NavigateToRules() {
   const { slug = '' } = useParams()
+  if (slug === 'how-cwl-works') {
+    return <Navigate to="/rules/monthly-cwl-schedule" replace />
+  }
   return <Navigate to={`/rules/${slug}`} replace />
+}
+
+function BandRedirectPage() {
+  useEffect(() => {
+    window.location.replace(BAND_URL)
+  }, [])
+
+  return (
+    <div className="page" style={{ textAlign: 'center', paddingBlock: 'var(--space-10)' }}>
+      <h1 style={{ marginBottom: 'var(--space-3)' }}>Opening BAND…</h1>
+      <p className="hint">
+        Taking you to The Nations on BAND. If nothing happens,{' '}
+        <a href={BAND_URL} rel="noopener noreferrer">
+          click here
+        </a>
+        .
+      </p>
+    </div>
+  )
 }
 
 function ScrollToTop() {
@@ -50,18 +72,24 @@ export function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/band" element={<BandRedirectPage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/about-fwa" element={<FwaPage />} />
+        <Route path="/fwa" element={<Navigate to="/about-fwa" replace />} />
         <Route path="/clans" element={<ClansPage />} />
         <Route path="/updates" element={<PulsePage />} />
         <Route path="/pulse" element={<Navigate to="/updates" replace />} />
-        <Route path="/code" element={<CodePage />} />
-        <Route path="/fwa" element={<FwaPage />} />
+        <Route path="/family-rules" element={<CodePage />} />
+        <Route path="/code" element={<Navigate to="/family-rules" replace />} />
         <Route path="/rules" element={<DocsHomePage />} />
+        <Route path="/rules/how-cwl-works" element={<Navigate to="/rules/monthly-cwl-schedule" replace />} />
         <Route path="/rules/:slug" element={<DocPage />} />
         <Route path="/docs" element={<Navigate to="/rules" replace />} />
         <Route path="/docs/:slug" element={<NavigateToRules />} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms-of-use" element={<TermsPage />} />
+        <Route path="/terms" element={<Navigate to="/terms-of-use" replace />} />
+        <Route path="/privacy-policy" element={<PrivacyPage />} />
+        <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
         <Route path="/login" element={<LoginPage />} />
 
         <Route path="/cwl" element={<CwlBoardPage />} />
