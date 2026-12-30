@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context is the repository root. `dev` is what `just dev` runs (SPECS S26);
 # `production` is built by GitHub Actions and pulled by Dokploy (PLAN R38-R40, T-P1-04).
-FROM node:26.13.1-bookworm-slim AS base
+FROM node:26.15.1-bookworm-slim AS base
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -12,7 +12,7 @@ RUN npm ci --omit=dev --ignore-scripts
 # The built pages (T-P1-04). A separate stage keeps Vite and TypeScript out of
 # the final image. Fresh from the Node image: `base` sets NODE_ENV=production,
 # which would make `npm ci` skip the dev tools this build needs.
-FROM node:26.13.1-bookworm-slim AS pages
+FROM node:26.15.1-bookworm-slim AS pages
 WORKDIR /app
 ENV NODE_ENV=development
 COPY frontend/package.json frontend/package-lock.json ./
