@@ -179,7 +179,10 @@ async function runBoundedBatch(
       const outcome = await worker(tag)
       if (outcome === 'updated') {
         updated += 1
-      } else if (outcome === 'failed' || outcome === 'timed_out') {
+      } else if (outcome === 'timed_out') {
+        hadIssue = true
+        break
+      } else if (outcome === 'failed') {
         hadIssue = true
       }
     }
