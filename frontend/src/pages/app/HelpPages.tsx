@@ -33,8 +33,8 @@ function initials(name: string | null): string {
 }
 
 // The picture has no shared class yet, so its circle is built from tokens only.
-function WriterAvatar({ name, pictureUrl }: { name: string | null; pictureUrl: string | null }) {
-  const [failed, setFailed] = useState(false)
+export function WriterAvatar({ name, pictureUrl }: { name: string | null; pictureUrl: string | null }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const shape: React.CSSProperties = {
     width: 'var(--space-10)',
     height: 'var(--space-10)',
@@ -44,14 +44,14 @@ function WriterAvatar({ name, pictureUrl }: { name: string | null; pictureUrl: s
     background: 'var(--color-page-2)',
   }
 
-  if (pictureUrl && !failed) {
+  if (pictureUrl && pictureUrl !== failedUrl) {
     return (
       <img
         src={pictureUrl}
         alt=""
         loading="lazy"
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onError={() => setFailedUrl(pictureUrl)}
         style={{ ...shape, objectFit: 'cover' }}
       />
     )
@@ -253,15 +253,15 @@ function HelpListInner() {
 }
 
 export function HelpThreadPage() {
+  const { number = '' } = useParams()
   return (
     <RequireSession>
-      <HelpThreadInner />
+      <HelpThreadInner key={number} number={number} />
     </RequireSession>
   )
 }
 
-function HelpThreadInner() {
-  const { number = '' } = useParams()
+function HelpThreadInner({ number }: { number: string }) {
   const post = useApi<HelpPost>(`/api/help/posts/${encodeURIComponent(number)}`)
   const [comment, setComment] = useState('')
   const [editing, setEditing] = useState(false)
