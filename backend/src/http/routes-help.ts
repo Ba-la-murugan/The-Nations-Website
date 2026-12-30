@@ -10,6 +10,7 @@ import { choose, object, text } from './validate.ts'
 import { readPage } from './routes-public.ts'
 import type { Services } from '../services.ts'
 import { isAdminLevel } from '../access.ts'
+import { loadPersonLevel } from '../auth/viewer.ts'
 import { record } from './routes-me.ts'
 import { cleanRequiredPlainText } from './routes-announcements.ts'
 import { pathParam, postNumberParam } from './params.ts'
@@ -210,14 +211,17 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
       [post.id],
     )
 
-    const accounts = admin
-      ? (
-          await pool.query<{ tag: string; name: string | null }>(
-            'SELECT tag, name FROM clash_accounts WHERE person_id = $1 ORDER BY primary_account DESC, tag ASC',
-            [post.person_id],
-          )
-        ).rows
-      : undefined
+    const [accounts, writerLevel] = admin
+      ? await Promise.all([
+          pool
+            .query<{ tag: string; name: string | null }>(
+              'SELECT tag, name FROM clash_accounts WHERE person_id = $1 ORDER BY primary_account DESC, tag ASC',
+              [post.person_id],
+            )
+            .then((res) => res.rows),
+          loadPersonLevel(pool, post.person_id, services.now()),
+        ])
+      : [undefined, undefined]
 
     return c.json({
       id: post.id,
@@ -229,7 +233,7 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
       commentCount: comments.rows.length,
       canEdit: post.person_id === viewer.personId,
       writer: { id: post.person_id, name: post.display_name, pictureUrl: post.picture_url },
-      level: admin ? viewer.level : undefined,
+      level: writerLevel,
       accounts,
       comments: comments.rows.map((row) => ({
         id: row.id,
@@ -379,8 +383,6 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
     await record(pool, viewer.personId, 'help.comment-remove', id)
     return c.json({ ok: true })
   })
-
-  void services
 }
 
 async function changeState(

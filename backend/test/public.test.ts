@@ -110,7 +110,7 @@ test('a Help Desk thread is for its writer and the admins only, and malformed po
 
   const adminView = await app.request(`/api/help/posts/${post.number}`, { headers: { Cookie: admin.cookie } })
   expect(adminView.status).toBe(200)
-  expect(await adminView.json()).toMatchObject({ level: 'admin', canEdit: false })
+  expect(await adminView.json()).toMatchObject({ level: 'guest', canEdit: false })
 
   // Non-numeric or oversized bigint path parameters return 404 instead of Postgres 500.
   expect(
@@ -131,6 +131,64 @@ test('a Help Desk thread is for its writer and the admins only, and malformed po
     body: JSON.stringify({ body: '\u0000   \u0007' }),
   })
   expect(blank.status).toBe(400)
+})
+
+test('admin opening a Help Desk thread sees the post writer actual level from role and 7-day Clash accounts', async () => {
+  let clock = new Date('2026-12-10T12:00:00.000Z')
+  const app = createApp(pool, { servePages: false, config: CONFIG, now: () => clock })
+  const admin = await person('admin')
+  const member = await person('none')
+  const rep = await person('rep')
+
+  await pool.query(
+    `INSERT INTO clash_accounts (tag, person_id, proven_at, name, town_hall, clan_tag, home_seen_at, home_rank)
+     VALUES ('#P0PYQ8R2', $1, $2, 'Ada', 16, '#QPGPQ0RP', $2, 'coLeader')`,
+    [member.id, clock],
+  )
+
+  const memberPost = await app.request('/api/help/posts', {
+    method: 'POST',
+    headers: { Cookie: member.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Co-leader question' }),
+  })
+  const { post: coLeaderThread } = (await memberPost.json()) as { post: { number: number } }
+
+  const repPost = await app.request('/api/help/posts', {
+    method: 'POST',
+    headers: { Cookie: rep.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Rep question' }),
+  })
+  const { post: repThread } = (await repPost.json()) as { post: { number: number } }
+
+  // Within 7 days, admin sees writer's game-derived co-leader level, not admin.
+  const asAdmin1 = await app.request(`/api/help/posts/${coLeaderThread.number}`, {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(asAdmin1.status).toBe(200)
+  expect(await asAdmin1.json()).toMatchObject({ level: 'co-leader' })
+
+  // Writer viewing their own thread does not receive the admin-only level field.
+  const asSelf = await app.request(`/api/help/posts/${coLeaderThread.number}`, {
+    headers: { Cookie: member.cookie },
+  })
+  expect(((await asSelf.json()) as { level?: string }).level).toBeUndefined()
+
+  // Rep role is returned for a rep writer.
+  const asAdminRep = await app.request(`/api/help/posts/${repThread.number}`, {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(await asAdminRep.json()).toMatchObject({ level: 'rep' })
+
+  // After 8 days without a home sighting, writer's level drops back to guest.
+  clock = new Date('2026-12-18T13:00:00.000Z')
+  await pool.query(
+    'UPDATE sessions SET expires_at = $1, idle_expires_at = $1',
+    [new Date('2026-12-30T00:00:00.000Z')],
+  )
+  const asAdminExpired = await app.request(`/api/help/posts/${coLeaderThread.number}`, {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(await asAdminExpired.json()).toMatchObject({ level: 'guest' })
 })
 
 test('only an admin closes a post, and only from the state the page showed', async () => {

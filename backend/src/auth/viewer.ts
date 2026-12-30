@@ -69,6 +69,34 @@ export async function loadSession(
   }
 }
 
+export async function loadPersonLevel(
+  pool: Pool,
+  personId: string,
+  now: Date = new Date(),
+): Promise<ViewerLevel> {
+  const sevenDaysAgo = new Date(now.getTime() - SEVEN_DAYS)
+
+  const result = await pool.query<{
+    role: Row['role']
+    game_level: number | null
+  }>(
+    `SELECT p.role,
+            (SELECT max(CASE WHEN a.home_rank IN ('coLeader', 'leader') THEN 2 ELSE 1 END)
+               FROM clash_accounts a
+              WHERE a.person_id = p.id AND a.home_seen_at IS NOT NULL AND a.home_seen_at > $2) AS game_level
+       FROM people p
+      WHERE p.id = $1`,
+    [personId, sevenDaysAgo],
+  )
+
+  const row = result.rows[0]
+  if (!row) return 'guest'
+
+  const gameLevel = row.game_level ?? 0
+  const rank = Math.max(ROLE_RANK[row.role], gameLevel)
+  return LEVEL_BY_RANK[rank] ?? 'guest'
+}
+
 export async function unreadNotifications(pool: Pool, personId: string): Promise<number> {
   const result = await pool.query<{ count: string }>(
     'SELECT count(*)::text AS count FROM notifications WHERE person_id = $1 AND read = false',
