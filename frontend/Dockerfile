@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Dev image for `just dev` (SPECS S26). The production pages are built by CI in T-P1-09.
-FROM node:26.13.1-bookworm-slim AS base
+FROM node:26.15.1-bookworm-slim AS base
 ENV NODE_ENV=development
 WORKDIR /app
 
