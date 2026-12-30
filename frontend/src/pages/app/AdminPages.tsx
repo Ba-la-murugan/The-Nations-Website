@@ -34,13 +34,14 @@ export function AdminUsersPage() {
 }
 
 function AdminUsersInner() {
-  const [q, setQ] = useState('')
+  const [draftQuery, setDraftQuery] = useState('')
+  const [submittedQuery, setSubmittedQuery] = useState('')
   const [page, setPage] = useState(1)
   const query = new URLSearchParams({ page: String(page) })
-  if (q.trim()) query.set('q', q.trim())
+  if (submittedQuery) query.set('q', submittedQuery)
   const { data, loading, error, reload } = useApi<UsersPayload>(
     `/api/admin/users?${query.toString()}`,
-    [page],
+    [page, submittedQuery],
   )
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -80,18 +81,20 @@ function AdminUsersInner() {
           style={{ marginBottom: '16px', gap: '8px' }}
           onSubmit={(event) => {
             event.preventDefault()
-            setPage(1)
-            reload()
+            const next = draftQuery.trim()
+            if (next === submittedQuery && page === 1) {
+              reload()
+            } else {
+              setPage(1)
+              setSubmittedQuery(next)
+            }
           }}
         >
           <input
             className="input"
             style={{ maxWidth: '280px' }}
-            value={q}
-            onChange={(event) => {
-              setQ(event.target.value)
-              setPage(1)
-            }}
+            value={draftQuery}
+            onChange={(event) => setDraftQuery(event.target.value)}
             maxLength={100}
             placeholder="Search by name or tag..."
             aria-label="Search users"
@@ -99,6 +102,19 @@ function AdminUsersInner() {
           <button type="submit" className="button button--small">
             Search
           </button>
+          {draftQuery || submittedQuery ? (
+            <button
+              type="button"
+              className="button button--small"
+              onClick={() => {
+                setDraftQuery('')
+                setSubmittedQuery('')
+                setPage(1)
+              }}
+            >
+              Clear
+            </button>
+          ) : null}
         </form>
 
         {message ? (
@@ -189,7 +205,7 @@ function AdminUsersInner() {
               onClick={() => setPage((value) => Math.max(1, value - 1))}
               disabled={page === 1}
             >
-              Newer
+              Previous
             </button>
             <span className="hint">Page {page}</span>
             <button
@@ -198,7 +214,7 @@ function AdminUsersInner() {
               onClick={() => setPage((value) => value + 1)}
               disabled={!data.hasMore}
             >
-              Older
+              Next
             </button>
           </div>
         ) : null}
@@ -241,13 +257,14 @@ export function AdminRolesPage() {
 }
 
 function AdminRolesInner() {
-  const [q, setQ] = useState('')
+  const [draftQuery, setDraftQuery] = useState('')
+  const [submittedQuery, setSubmittedQuery] = useState('')
   const [page, setPage] = useState(1)
   const query = new URLSearchParams({ page: String(page) })
-  if (q.trim()) query.set('q', q.trim())
+  if (submittedQuery) query.set('q', submittedQuery)
   const { data, loading, error, reload } = useApi<RolePage>(
     `/api/admin/roles?${query.toString()}`,
-    [page],
+    [page, submittedQuery],
   )
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -299,18 +316,20 @@ function AdminRolesInner() {
           style={{ marginBottom: '16px', gap: '8px' }}
           onSubmit={(event) => {
             event.preventDefault()
-            setPage(1)
-            reload()
+            const next = draftQuery.trim()
+            if (next === submittedQuery && page === 1) {
+              reload()
+            } else {
+              setPage(1)
+              setSubmittedQuery(next)
+            }
           }}
         >
           <input
             className="input"
             style={{ maxWidth: '280px' }}
-            value={q}
-            onChange={(event) => {
-              setQ(event.target.value)
-              setPage(1)
-            }}
+            value={draftQuery}
+            onChange={(event) => setDraftQuery(event.target.value)}
             maxLength={100}
             placeholder="Search by name or tag..."
             aria-label="Search people"
@@ -318,6 +337,19 @@ function AdminRolesInner() {
           <button type="submit" className="button button--small">
             Search
           </button>
+          {draftQuery || submittedQuery ? (
+            <button
+              type="button"
+              className="button button--small"
+              onClick={() => {
+                setDraftQuery('')
+                setSubmittedQuery('')
+                setPage(1)
+              }}
+            >
+              Clear
+            </button>
+          ) : null}
         </form>
 
         {message ? (
@@ -405,7 +437,7 @@ function AdminRolesInner() {
               onClick={() => setPage((value) => Math.max(1, value - 1))}
               disabled={page === 1}
             >
-              Newer
+              Previous
             </button>
             <span className="hint">Page {page}</span>
             <button
@@ -414,7 +446,7 @@ function AdminRolesInner() {
               onClick={() => setPage((value) => value + 1)}
               disabled={!data.hasMore}
             >
-              Older
+              Next
             </button>
           </div>
         ) : null}
