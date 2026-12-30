@@ -150,6 +150,40 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     })
   })
 
+  // 120 a minute per address, everything else (S17). Runs before session and
+  // Clash loading so abusive floods cannot trigger database or game-API work.
+  // Health checks are left out so they answer even when the database is down (S19).
+  app.use('/api/*', async (c, next) => {
+    if (NO_LIMIT.has(c.req.path)) return next()
+
+    try {
+      const result = await hit(pool, `ip:${c.get('ip')}`, LIMITS.everythingElse, services.now())
+
+      if (!result.allowed) throw new HttpError(429, 'Too many requests. Please wait a moment.')
+    } catch (error) {
+      // A broken counter must not take the API down; the failure is logged.
+      if (error instanceof HttpError) throw error
+      logError('http.rate_limit', error, { requestId: c.get('requestId') })
+    }
+
+    return next()
+  })
+
+  // Every change must come from the site's own address (S5, SEC-F). Runs before
+  // session/Clash loading so cross-site mutations fail fast without external I/O.
+  app.use('/api/*', async (c, next) => {
+    if (!isMutation(c.req.method) || !services.config.publicUrl) return next()
+
+    const origin = c.req.header('origin')
+    const expected = new URL(services.config.publicUrl).origin
+
+    if (!origin || origin !== expected) {
+      throw new HttpError(403, 'That request did not come from the site.')
+    }
+
+    return next()
+  })
+
   // The session is read on every request, from the site's database (S8).
   app.use('/api/*', async (c, next) => {
     const token = getCookie(c, SESSION_COOKIE)
@@ -160,8 +194,14 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
         let session = await loadSession(pool, token, now)
         if (session) {
           // S8: before checking access on Members', leader or rep addresses,
-          // refresh linked Clash accounts older than 15 minutes.
-          if (services.clash && needsFreshGameLevel(c.req.path)) {
+          // refresh linked Clash accounts older than 15 minutes when the
+          // viewer's level actually depends on game data (manual roles rep/
+          // admin/owner already exceed max game level co-leader).
+          if (
+            services.clash &&
+            session.viewer.role === 'none' &&
+            needsFreshGameLevel(c.req.path)
+          ) {
             const refreshed = await refreshPersonClashAccounts(
               pool,
               services.clash,
@@ -185,39 +225,6 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     }
 
     await next()
-  })
-
-  // Every change must come from the site's own address (S5, SEC-F). The check
-  // is on when PUBLIC_URL is set, which production always sets.
-  app.use('/api/*', async (c, next) => {
-    if (!isMutation(c.req.method) || !services.config.publicUrl) return next()
-
-    const origin = c.req.header('origin')
-    const expected = new URL(services.config.publicUrl).origin
-
-    if (!origin || origin !== expected) {
-      throw new HttpError(403, 'That request did not come from the site.')
-    }
-
-    return next()
-  })
-
-  // 120 a minute per address, everything else (S17). The health checks are left
-  // out on purpose: they must answer even when the database does not (S19).
-  app.use('/api/*', async (c, next) => {
-    if (NO_LIMIT.has(c.req.path)) return next()
-
-    try {
-      const result = await hit(pool, `ip:${c.get('ip')}`, LIMITS.everythingElse, services.now())
-
-      if (!result.allowed) throw new HttpError(429, 'Too many requests. Please wait a moment.')
-    } catch (error) {
-      // A broken counter must not take the API down; the failure is logged.
-      if (error instanceof HttpError) throw error
-      logError('http.rate_limit', error, { requestId: c.get('requestId') })
-    }
-
-    return next()
   })
 
   app.onError(handleError)

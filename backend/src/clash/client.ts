@@ -63,6 +63,13 @@ export class ClashUnavailable extends Error {
   }
 }
 
+export class ClashNotFound extends ClashUnavailable {
+  constructor(message = 'The game does not know that tag.') {
+    super(message)
+    this.name = 'ClashNotFound'
+  }
+}
+
 const TAG = /^#[0289PYLQGRJCUV]{3,15}$/
 const WAR_STATES: WarState[] = ['preparation', 'inWar', 'warEnded', 'notInWar']
 
@@ -338,7 +345,7 @@ export function createClashClient(options: ClashOptions): ClashClient {
 
       if (!response.ok) {
         // 404 is a real answer (an unknown tag); the caller treats it as no data.
-        if (response.status === 404) throw new ClashUnavailable('The game does not know that tag.')
+        if (response.status === 404) throw new ClashNotFound('The game does not know that tag.')
         throw new ClashUnavailable('The game answered with a problem.')
       }
 
