@@ -56,6 +56,17 @@ test('the tables the clean-up needs exist in schema site', async () => {
       'schema_migrations',
     ]),
   )
+
+  const indexes = await pool.query<{ indexname: string }>(
+    `SELECT indexname FROM pg_indexes WHERE schemaname = 'site'`,
+  )
+  expect(indexes.rows.map((row) => row.indexname)).toEqual(
+    expect.arrayContaining([
+      'push_subscriptions_person',
+      'push_deliveries_subscription',
+      'help_comments_person',
+    ]),
+  )
 })
 
 test('a failing file changes nothing, records nothing and stops the start', async () => {
