@@ -7,7 +7,7 @@ import type {
   AuthenticationResponseJSON,
 } from '@simplewebauthn/server'
 import type { Env } from '../app.ts'
-import { withTransaction } from '../db.ts'
+import { forPerson, withTransaction } from '../db.ts'
 import { defineRoute } from './routes.ts'
 import { readJson, SMALL_BODY } from './body.ts'
 import { HttpError } from './errors.ts'
@@ -271,6 +271,9 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     if (!viewer) throw new HttpError(401, 'Please log in.')
 
     await endAllSessions(pool, viewer.personId)
+    await forPerson(pool, viewer.personId).query(
+      'DELETE FROM push_subscriptions WHERE person_id = $1',
+    )
     clearAuthCookies(c)
     return c.json({ ok: true })
   })

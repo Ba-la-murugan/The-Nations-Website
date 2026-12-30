@@ -3,8 +3,7 @@ import type { ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, LayoutDashboard, LogIn, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
 import { useTheme } from '../lib/theme'
-import { useSession } from '../lib/session'
-import { api } from '../lib/api'
+import { logoutSession, useSession } from '../lib/session'
 import { ConfirmDialog } from './ConfirmDialog'
 import { SupercellNotice } from './ui'
 
@@ -103,7 +102,7 @@ export function Header() {
     if (loggingOut) return
     setLoggingOut(true)
     try {
-      await api('/api/auth/logout', { method: 'POST' })
+      await logoutSession(false)
     } finally {
       setConfirmLogout(false)
       setOpen(false)

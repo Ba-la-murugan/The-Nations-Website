@@ -88,3 +88,34 @@ export function useSession(): SessionContextValue {
   if (!value) throw new Error('useSession must be inside SessionProvider')
   return value
 }
+
+// Best-effort cleanup of this browser's Web Push subscription on logout so
+// notifications for the signed-out account are not delivered to a shared browser.
+export async function cleanupBrowserPushSubscription(): Promise<void> {
+  if (
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    typeof navigator.serviceWorker.getRegistration !== 'function'
+  ) {
+    return
+  }
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    const subscription = await registration?.pushManager?.getSubscription()
+    if (!subscription) return
+
+    await api('/api/push/subscriptions', {
+      method: 'DELETE',
+      body: { endpoint: subscription.endpoint },
+    }).catch(() => {})
+    await subscription.unsubscribe().catch(() => {})
+  } catch {
+    // Logout must still proceed even if the browser blocks service worker access.
+  }
+}
+
+export async function logoutSession(everywhere = false): Promise<void> {
+  await cleanupBrowserPushSubscription()
+  await api(everywhere ? '/api/auth/logout-everywhere' : '/api/auth/logout', { method: 'POST' })
+}

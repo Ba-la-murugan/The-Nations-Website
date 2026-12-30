@@ -8,7 +8,7 @@ import { InlineClanBadge, LeagueIcon, ProviderIcon, TownHallBadge } from '../../
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireSession } from '../../components/gates'
 import { InlineSpinner, PageHeader, Pill } from '../../components/ui'
-import { useSession } from '../../lib/session'
+import { logoutSession, useSession } from '../../lib/session'
 import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { formatDate, normaliseTag } from '../../lib/format'
@@ -191,7 +191,7 @@ function ProfileInner() {
     setMessage(null)
     setBusy(true)
     try {
-      await api(everywhere ? '/api/auth/logout-everywhere' : '/api/auth/logout', { method: 'POST' })
+      await logoutSession(everywhere)
       reloadSession()
       navigate('/')
     } catch (error) {

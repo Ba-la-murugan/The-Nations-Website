@@ -457,4 +457,27 @@ describe('the delivery queue', () => {
     })
     expect(eleventh.status).toBe(429)
   })
+
+  test('POST /api/auth/logout-everywhere removes only the caller push subscriptions', async () => {
+    await pool.query(`INSERT INTO people (id, display_name) VALUES ('person-2', 'Other User')`)
+    await pool.query(
+      `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
+       VALUES ('sub-2', 'person-2', 'https://fcm.googleapis.com/fcm/send/other', $1, $2)`,
+      [device.publicKey, bufferToBase64Url(randomBytes(16))],
+    )
+
+    const token = await createSession(pool, 'person-1', 'discord', true)
+    const app = createApp(pool, { servePages: false, now: () => NOW })
+
+    const res = await app.request('/api/auth/logout-everywhere', {
+      method: 'POST',
+      headers: { Cookie: `__Host-tn_session=${token}` },
+    })
+    expect(res.status).toBe(200)
+
+    const remaining = await pool.query<{ id: string; person_id: string }>(
+      'SELECT id, person_id FROM push_subscriptions ORDER BY id',
+    )
+    expect(remaining.rows).toEqual([{ id: 'sub-2', person_id: 'person-2' }])
+  })
 })
