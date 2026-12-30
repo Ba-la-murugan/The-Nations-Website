@@ -5,14 +5,15 @@ The owner runs the production steps; CI and the server do the rest.
 
 ## How a release starts
 
-1. A change lands on `main`.
-2. GitHub Actions runs `checks` (types, tests on `postgres:17`, the pages
-   build), `secret scan`, `dependency audit`, then `image`.
+1. A change lands on `master`.
+2. GitHub Actions runs `checks` (guardrails, types, tests on `postgres:17`,
+   backend and pages build), `secret scan`, `dependency audit`, then `image`.
 3. `image` builds `backend/Dockerfile`'s `production` stage and pushes it to
    GHCR as both `:<sha>` and `:latest`. Nothing is built on the VPS.
-4. `image` calls Dokploy's deploy hook. Dokploy pulls the image and restarts the
-   `nations` application.
-5. The new container runs its migrations before it answers (`DEC-28`). A
+4. After `/shipcheck` and a manual `pg_dump` backup, the owner triggers the
+   manual `deploy` workflow (typing `deploy`), which calls Dokploy's deploy
+   hook so Dokploy pulls the image and restarts the `nations` application.
+5. The new container runs its pending migrations before it answers. A
    failed migration stops the start and leaves the previous version in place.
 
 ## Health checks

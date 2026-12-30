@@ -7,7 +7,7 @@ ENV NODE_ENV=production
 
 FROM base AS deps
 COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
 
 # The built pages (T-P1-04). A separate stage keeps Vite and TypeScript out of
 # the final image. Fresh from the Node image: `base` sets NODE_ENV=production,
@@ -26,6 +26,7 @@ COPY backend/package.json backend/package-lock.json ./
 RUN npm ci
 COPY backend/tsconfig.json ./
 COPY backend/src ./src
+COPY backend/scripts ./scripts
 COPY backend/test ./test
 COPY backend/migrations ./migrations
 EXPOSE 8787
@@ -52,4 +53,6 @@ COPY --from=pages /app/dist ./public
 ENV PAGES_DIR=/app/public
 USER node
 EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 8787) + '/api/live').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
 CMD ["node", "dist/index.js"]

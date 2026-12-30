@@ -24,6 +24,7 @@ test:
     docker compose run --rm --build backend npm test
 
 lint:
+    node backend/scripts/security-guardrails.mjs
     docker compose run --rm frontend npm run typecheck
     docker compose run --rm backend npm run typecheck
 

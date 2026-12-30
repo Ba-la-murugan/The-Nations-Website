@@ -18,10 +18,11 @@ same address.
 | Name | Needed | Default | Notes |
 |---|---|---|---|
 | `DATABASE_URL` | yes | none | Must be a `postgres://` or `postgresql://` address with a host |
+| `PUBLIC_URL` | in production | unset | Canonical `https://` origin (no path); turns on `Origin` CSRF checks and OAuth/Passkey origin binding |
 | `PORT` | no | `8787` | A whole number from 1 to 65535 |
 | `HOST` | no | `0.0.0.0` | |
 | `PAGES_DIR` | no | `public` | The built pages; the production image sets `/app/public` |
-| `NODE_ENV` | no | unset | `production` turns on the pages check |
+| `NODE_ENV` | no | unset | `production` requires `PUBLIC_URL` (`https://`) and the built pages |
 | `TEST_DATABASE_URL` | tests only | none | The tests' own empty database |
 
 ## Endpoints

@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   NODE_VERSION_FILE: .node-version
@@ -36,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Setup the local databases exactly as `just db-setup` does (T-P1-13).
+      # Setup the local databases exactly as `just db-setup` does.
       - name: Prepare the databases
         run: |
           sudo apt-get update -qq
@@ -60,6 +59,9 @@ jobs:
           npm ci --prefix frontend
           npm ci --prefix backend
 
+      - name: Static security guardrails
+        run: node backend/scripts/security-guardrails.mjs
+
       - name: Types
         run: |
           npm run typecheck --prefix frontend
@@ -70,8 +72,10 @@ jobs:
           npm test --prefix frontend
           npm test --prefix backend
 
-      - name: Build the pages
-        run: npm run build --prefix frontend
+      - name: Build backend and pages
+        run: |
+          npm run build --prefix backend
+          npm run build --prefix frontend
 
   secrets:
     name: secret scan
@@ -99,11 +103,29 @@ jobs:
           npm audit --prefix frontend --omit=dev --audit-level=high
           npm audit --prefix backend --omit=dev --audit-level=high
 
+  docker-verify:
+    name: verify production image build
+    runs-on: ubuntu-latest
+    needs: [checks, secrets, audit]
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: production
+          push: false
+          cache-from: type=gha
+
   image:
     name: image
     runs-on: ubuntu-latest
     needs: [checks, secrets, audit]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

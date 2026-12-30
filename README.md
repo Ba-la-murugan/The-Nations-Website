@@ -10,8 +10,8 @@ pages from the same address, plus a Postgres database.
 
 | Part | State |
 |---|---|
-| `backend/` | The server, its settings, the security headers, the first database migration, request IDs, strict input checks, error answers and rate limits |
-| `frontend/` | The React app entry point; the page shell and the pages are being built |
+| `backend/` | Node.js Hono API & static server, PostgreSQL migrations (`site` schema + limited `bot` access), OAuth/Passkey auth, Web Push, scheduled cleanup & account refresh |
+| `frontend/` | React 19, Vite, TypeScript, Tailwind 4 pages, dashboard workspace, PWA & Service Worker |
 | `db/local/` | The SQL that `just db-setup` runs on the PC |
 | `.github/` | The checks on every push and the production image build |
 | `docs/` | Public documentation for this repository |
@@ -69,6 +69,7 @@ The backend needs a Postgres database and these settings:
 | Setting | Needed | Meaning |
 |---|---|---|
 | `DATABASE_URL` | yes | The Postgres address, `postgres://user:password@host:5432/database`. There is no default |
+| `PUBLIC_URL` | in production | The site's canonical HTTPS origin (e.g. `https://thenations.justvolpe.dev`), used for OAuth callbacks, Passkeys, and `Origin` CSRF checks |
 | `TEST_DATABASE_URL` | for tests | A second, empty database the tests may write to |
 | `PORT` | no | The port to listen on; default `8787` |
 | `HOST` | no | The address to listen on; default `0.0.0.0` |
@@ -89,7 +90,7 @@ database that `just db-setup` creates.
 
 ## Deploying
 
-- Every push to `main` runs the checks, the secret scan, the dependency audit
+- Every push to `master` runs the checks, the secret scan, the dependency audit
   and then builds the production image to GHCR (GitHub's container registry).
 - A production deploy is started by hand from the `deploy` workflow, and only
   after the release checks and a fresh database backup. See [`docs/ci.md`](docs/ci.md).

@@ -1,7 +1,7 @@
 name: deploy
 
-# Production deploys run only on the owner's explicit trigger, after /shipcheck
-# and a manual backup (AGENTS.md, T-P1-12). The image is already on GHCR (ci.yml).
+# Production deploys run only on the owner's explicit trigger on master, after
+# /shipcheck and a manual backup. The image is already on GHCR (ci.yml).
 on:
   workflow_dispatch:
     inputs:
@@ -17,7 +17,7 @@ jobs:
   deploy:
     name: deploy
     runs-on: ubuntu-latest
-    if: github.event.inputs.confirm == 'deploy'
+    if: github.ref == 'refs/heads/master' && github.event.inputs.confirm == 'deploy'
     steps:
       - name: Ask Dokploy to pull and restart
         env:
@@ -27,4 +27,7 @@ jobs:
             echo "DOKPLOY_DEPLOY_WEBHOOK is not set." >&2
             exit 1
           fi
-          curl --fail --silent --show-error --max-time 60 -X POST "$WEBHOOK"
+          curl --fail --silent -o /dev/null --max-time 60 -X POST "$WEBHOOK" || {
+            echo "Dokploy deploy webhook request failed." >&2
+            exit 1
+          }
