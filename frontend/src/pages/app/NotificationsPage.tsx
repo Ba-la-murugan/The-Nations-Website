@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCheck } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
+import { RequireSession } from '../../components/gates'
 import { ErrorState, LoadingBlock, PageHeader } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, safeInternalPath } from '../../lib/format'
 import type { NotificationSettings, Notifications } from '../../lib/types'
 
 const KINDS: Array<{ key: string; label: string }> = [
@@ -37,6 +38,14 @@ function pushSupported(): boolean {
 type PushState = 'checking' | 'unsupported' | 'ready'
 
 export function NotificationsPage() {
+  return (
+    <RequireSession>
+      <NotificationsInner />
+    </RequireSession>
+  )
+}
+
+function NotificationsInner() {
   const [page, setPage] = useState(1)
   const [tab, setTab] = useState<'all' | 'unread'>('all')
   const list = useApi<Notifications>(`/api/notifications?page=${page}`, [page])
@@ -255,7 +264,7 @@ export function NotificationsPage() {
                     </div>
                     {item.link ? (
                       <div style={{ fontSize: 'var(--text-small)', marginTop: '3px' }}>
-                        <Link to={item.link}>Open →</Link>
+                        <Link to={safeInternalPath(item.link)}>Open →</Link>
                       </div>
                     ) : null}
                   </div>

@@ -6,7 +6,7 @@ import { RequireLevel } from '../../components/gates'
 import { EmptyState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { useApi } from '../../lib/useApi'
 import { HOME_CLANS } from '../../content/site'
-import { clanLink, cleanText, formatDateTime, plural } from '../../lib/format'
+import { clanLink, cleanText, formatDateTime, plural, safeHttpsUrl } from '../../lib/format'
 import type { PublicClans } from '../../lib/types'
 
 type WarsPayload = {
@@ -49,6 +49,14 @@ export function ClanWeightsButton({ url }: { url: string }) {
 }
 
 export function RepsWarsPage() {
+  return (
+    <RequireLevel level="rep" notice="members">
+      <RepsWarsInner />
+    </RequireLevel>
+  )
+}
+
+function RepsWarsInner() {
   const { data, error, loading, reload } = useApi<WarsPayload>('/api/reps/wars')
   const { data: publicClans } = useApi<PublicClans>('/api/public/clans')
   const { data: weightsLink, loading: weightsLoading } = useApi<{ url: string | null }>(
@@ -57,16 +65,15 @@ export function RepsWarsPage() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const badgeByTag = new Map((publicClans?.clans ?? []).map((c) => [c.tag.toUpperCase(), c.badgeUrl ?? null]))
 
-  const weightsUrl = weightsLink?.url ?? null
+  const weightsUrl = safeHttpsUrl(weightsLink?.url)
   const clans = data?.clans ?? []
   const activeClan = clans.find((c) => c.tag === selectedTag) ?? clans[0] ?? null
   const activeSeed = activeClan ? HOME_CLANS.find((item) => item.tag === activeClan.tag) : null
   const activeName = activeClan ? cleanText(activeClan.name, 40) || activeSeed?.name || 'Home clan' : ''
 
   return (
-    <RequireLevel level="rep" notice="members">
-      <AppLayout>
-        <div className="page">
+    <AppLayout>
+      <div className="page">
           <PageHeader
             title="Last 10 wars"
             lede="Recent regular war logs for each home clan directly from Clash of Clans."
@@ -186,8 +193,7 @@ export function RepsWarsPage() {
               </p>
             </>
           ) : null}
-        </div>
-      </AppLayout>
-    </RequireLevel>
+      </div>
+    </AppLayout>
   )
 }

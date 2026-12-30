@@ -6,7 +6,7 @@ import { MembersNotice } from '../../components/gates'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { useApi, usePolling } from '../../lib/useApi'
 import { useSession } from '../../lib/session'
-import { clanLink, formatDateTime, leagueName, timeAgo } from '../../lib/format'
+import { clanLink, formatDateTime, leagueName, safeHttpsUrl, timeAgo } from '../../lib/format'
 import type { BaseLink, Board, BoardRow, WhichClan } from '../../lib/types'
 import { ApiFailure } from '../../lib/api'
 
@@ -470,7 +470,14 @@ export function BasesPage() {
   const { data, error, loading, reload } = useApi<{ links: BaseLink[] }>(access.allowed ? '/api/members/bases' : null)
   const [copiedLevel, setCopiedLevel] = useState<number | null>(null)
   const state = useMembersState(error)
-  const links = useMemo(() => data?.links ?? [], [data])
+  const links = useMemo(
+    () =>
+      (data?.links ?? []).flatMap((item) => {
+        const safe = safeHttpsUrl(item.url)
+        return safe ? [{ level: item.level, url: safe }] : []
+      }),
+    [data],
+  )
 
   const memberGate = MemberGate(access)
   if (memberGate) return memberGate

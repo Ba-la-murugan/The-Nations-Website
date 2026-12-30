@@ -6,6 +6,7 @@ import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/bro
 import { AppLayout } from '../../components/AppLayout'
 import { InlineClanBadge, LeagueIcon, ProviderIcon, TownHallBadge } from '../../components/BrandIcons'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { RequireSession } from '../../components/gates'
 import { InlineSpinner, PageHeader, Pill } from '../../components/ui'
 import { useSession } from '../../lib/session'
 import { api, ApiFailure } from '../../lib/api'
@@ -44,6 +45,14 @@ type PasskeysPayload = {
 }
 
 export function ProfilePage() {
+  return (
+    <RequireSession>
+      <ProfileInner />
+    </RequireSession>
+  )
+}
+
+function ProfileInner() {
   const navigate = useNavigate()
   const { viewer, reload: reloadSession } = useSession()
   const accounts = useApi<AccountsPayload>('/api/me/accounts')

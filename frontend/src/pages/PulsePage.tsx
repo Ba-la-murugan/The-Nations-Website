@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { ErrorState, LoadingBlock } from '../components/ui'
-import { formatDate, formatTime } from '../lib/format'
+import { formatDate, formatTime, safeHttpsUrl } from '../lib/format'
 import { useApi } from '../lib/useApi'
 import type { PulsePage as PulsePayload } from '../lib/types'
 
@@ -22,20 +22,22 @@ export function linkifyText(text: string): ReactNode[] {
 
     nodes.push(
       <span key={`line-${index++}`}>
-        {parts.map((part, partIndex) =>
-          IS_URL.test(part) ? (
-            <a
-              key={partIndex}
-              href={part}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {part}
-            </a>
+        {parts.map((part, partIndex) => {
+          if (!IS_URL.test(part)) return <span key={partIndex}>{part}</span>
+          const trimmed = part.replace(/[.,;:!?)]+$/, '')
+          const suffix = part.slice(trimmed.length)
+          const href = safeHttpsUrl(trimmed)
+          return href ? (
+            <span key={partIndex}>
+              <a href={href} rel="noopener noreferrer" target="_blank">
+                {trimmed}
+              </a>
+              {suffix}
+            </span>
           ) : (
             <span key={partIndex}>{part}</span>
-          ),
-        )}
+          )
+        })}
       </span>,
     )
     if (lineIdx < lines.length - 1) {

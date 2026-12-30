@@ -6,21 +6,14 @@ import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/brow
 import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { DiscordMark, GoogleMark } from '../components/BrandIcons'
 import { api, ApiFailure } from '../lib/api'
+import { safeInternalPath } from '../lib/format'
 import { useSession } from '../lib/session'
-
-function providerHref(provider: 'google' | 'band' | 'discord', returnPath: string, link: boolean) {
-  const params = new URLSearchParams()
-  if (returnPath.startsWith('/') && !returnPath.startsWith('//')) params.set('return', returnPath)
-  if (link) params.set('link', '1')
-  const query = params.toString()
-  return `/api/auth/${provider}/start${query ? `?${query}` : ''}`
-}
 
 export function LoginPage() {
   const navigate = useNavigate()
   const { reload: reloadSession } = useSession()
   const [search] = useSearchParams()
-  const returnPath = search.get('return') || '/app'
+  const returnPath = safeInternalPath(search.get('return'), '/app')
   const link = search.get('link') === '1'
   const failed = search.get('error')
   const reason = search.get('reason')
@@ -35,11 +28,24 @@ export function LoginPage() {
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [])
 
-  function startOAuth(provider: 'google' | 'band' | 'discord') {
+  async function startOAuth(provider: 'google' | 'band' | 'discord') {
     if (isBusy) return
     setPasskeyError(null)
     setAuthBusy(provider)
-    window.location.assign(providerHref(provider, returnPath, link))
+    try {
+      const started = await api<{ url: string }>(`/api/auth/${provider}/start`, {
+        method: 'POST',
+        body: { return: returnPath, link },
+      })
+      window.location.assign(started.url)
+    } catch (error) {
+      setAuthBusy(null)
+      if (error instanceof ApiFailure) {
+        setPasskeyError(error.message)
+      } else {
+        setPasskeyError('Log in could not be started. Try again.')
+      }
+    }
   }
 
   async function loginWithPasskey() {
@@ -59,7 +65,7 @@ export function LoginPage() {
       })
       succeeded = true
       reloadSession()
-      navigate(finished.redirect || '/app')
+      navigate(safeInternalPath(finished.redirect, '/app'))
     } catch (error) {
       if (error instanceof Error && error.name === 'NotAllowedError') {
         return

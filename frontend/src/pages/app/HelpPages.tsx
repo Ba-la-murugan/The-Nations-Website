@@ -34,6 +34,7 @@ function initials(name: string | null): string {
 
 // The picture has no shared class yet, so its circle is built from tokens only.
 function WriterAvatar({ name, pictureUrl }: { name: string | null; pictureUrl: string | null }) {
+  const [failed, setFailed] = useState(false)
   const shape: React.CSSProperties = {
     width: 'var(--space-10)',
     height: 'var(--space-10)',
@@ -43,8 +44,17 @@ function WriterAvatar({ name, pictureUrl }: { name: string | null; pictureUrl: s
     background: 'var(--color-page-2)',
   }
 
-  if (pictureUrl) {
-    return <img src={pictureUrl} alt="" loading="lazy" style={{ ...shape, objectFit: 'cover' }} />
+  if (pictureUrl && !failed) {
+    return (
+      <img
+        src={pictureUrl}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        style={{ ...shape, objectFit: 'cover' }}
+      />
+    )
   }
 
   return (
@@ -127,6 +137,14 @@ function EventLine({ event }: { event: HelpEvent }) {
 }
 
 export function HelpListPage() {
+  return (
+    <RequireSession>
+      <HelpListInner />
+    </RequireSession>
+  )
+}
+
+function HelpListInner() {
   const [state, setState] = useState<'open' | 'closed'>('open')
   const [page, setPage] = useState(1)
   const [writing, setWriting] = useState(false)
@@ -151,7 +169,6 @@ export function HelpListPage() {
   }
 
   return (
-    <RequireSession>
       <AppLayout>
         <div className="page">
           <PageHeader
@@ -232,11 +249,18 @@ export function HelpListPage() {
           ) : null}
         </div>
       </AppLayout>
-    </RequireSession>
   )
 }
 
 export function HelpThreadPage() {
+  return (
+    <RequireSession>
+      <HelpThreadInner />
+    </RequireSession>
+  )
+}
+
+function HelpThreadInner() {
   const { number = '' } = useParams()
   const post = useApi<HelpPost>(`/api/help/posts/${encodeURIComponent(number)}`)
   const [comment, setComment] = useState('')
@@ -356,7 +380,7 @@ export function HelpThreadPage() {
               pictureUrl={data.writer.pictureUrl}
               createdAt={data.createdAt}
               editedAt={data.editedAt}
-              action={!editing ? (
+              action={!editing && data.canEdit !== false ? (
                 <button
                   type="button"
                   className="button button--ghost button--small"

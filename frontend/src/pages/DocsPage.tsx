@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, X } from 'lucide-react'
-import { EmptyState } from '../components/ui'
+import { EmptyState, ErrorState, LoadingBlock } from '../components/ui'
 import { DOCS } from '../content/site'
 import { useSession } from '../lib/session'
+import type { BotCommands } from '../lib/types'
+import { useApi } from '../lib/useApi'
 
 const GROUP_ORDER = ['Start Here', 'Clan War Leagues', 'Members', 'Legal'] as const
 
@@ -441,10 +443,48 @@ export function DocsHomePage() {
   )
 }
 
+function LiveBotCommandsSection() {
+  const { data, loading, error, reload } = useApi<BotCommands>('/api/members/commands')
+
+  return (
+    <section id="live-commands" style={{ marginTop: 'var(--space-8)' }}>
+      <h2 style={{ marginBottom: 'var(--space-3)' }}>Live Bot Commands</h2>
+      {loading && !data ? <LoadingBlock label="Loading bot commands" rows={3} /> : null}
+      {error ? <ErrorState error={error} onRetry={reload} /> : null}
+      {data ? (
+        <div className="stack">
+          {data.help ? (
+            <div className="card">
+              <strong className="tag">!help</strong>
+              <p className="card-text" style={{ whiteSpace: 'pre-wrap', marginTop: '8px' }}>
+                {data.help}
+              </p>
+            </div>
+          ) : null}
+          {data.commands.length === 0 ? (
+            <p style={{ color: 'var(--color-muted)' }}>No custom text commands are saved right now.</p>
+          ) : (
+            <div className="hairline-list">
+              {data.commands.map((command) => (
+                <div key={command.name} className="hairline-row">
+                  <strong className="tag">!{command.name}</strong>
+                  <p style={{ margin: '4px 0 0', color: 'var(--color-muted)', whiteSpace: 'pre-wrap' }}>
+                    {command.reply}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 export function DocPage() {
   const { slug = '' } = useParams()
   const page = DOCS.find((item) => item.slug === slug)
-  const { viewer } = useSession()
+  const { viewer, loading } = useSession()
 
   if (!page) {
     return (
@@ -453,6 +493,22 @@ export function DocPage() {
           <Link to="/rules">Back to Rules Overview</Link>
         </EmptyState>
       </div>
+    )
+  }
+
+  if (page.membersOnly && loading) {
+    return (
+      <DocsShell
+        currentRoute={page.route}
+        group={page.group}
+        title={page.title}
+        lead={page.summary}
+        toc={[]}
+      >
+        <div style={{ marginTop: '24px' }}>
+          <LoadingBlock label="Checking member access" rows={3} />
+        </div>
+      </DocsShell>
     )
   }
 
@@ -497,7 +553,10 @@ export function DocPage() {
       group={page.group}
       title={page.title}
       lead={page.summary}
-      toc={page.sections.map((section) => ({ id: section.id, title: section.title }))}
+      toc={[
+        ...page.sections.map((section) => ({ id: section.id, title: section.title })),
+        ...(page.slug === 'bot-commands' ? [{ id: 'live-commands', title: 'Live Bot Commands' }] : []),
+      ]}
     >
       {page.sections.map((section) => (
         <section key={section.id} id={section.id} style={{ marginTop: 'var(--space-8)' }}>
@@ -523,6 +582,7 @@ export function DocPage() {
           ) : null}
         </section>
       ))}
+      {page.slug === 'bot-commands' ? <LiveBotCommandsSection /> : null}
     </DocsShell>
   )
 }

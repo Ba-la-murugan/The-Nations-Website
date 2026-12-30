@@ -11,7 +11,16 @@ import { clanLink, cleanText, formatDateTime, normaliseTag, plural } from '../..
 import type { Announcement, PublicClans, PulsePage } from '../../lib/types'
 
 export function LeadersAnnouncementsPage() {
-  const list = useApi<PulsePage>('/api/public/pulse?page=1')
+  return (
+    <RequireLevel level="co-leader" notice="members">
+      <LeadersAnnouncementsInner />
+    </RequireLevel>
+  )
+}
+
+function LeadersAnnouncementsInner() {
+  const [page, setPage] = useState(1)
+  const list = useApi<PulsePage>(`/api/public/pulse?page=${page}`, [page])
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [editing, setEditing] = useState<Announcement | null>(null)
@@ -56,7 +65,6 @@ export function LeadersAnnouncementsPage() {
   }
 
   return (
-    <RequireLevel level="co-leader" notice="members">
       <AppLayout>
         <div className="page">
           <PageHeader
@@ -118,6 +126,27 @@ export function LeadersAnnouncementsPage() {
                 ))}
               </div>
             ) : null}
+            {list.data && (page > 1 || list.data.hasMore) ? (
+              <div className="row row--between" style={{ marginTop: '16px' }}>
+                <button
+                  type="button"
+                  className="button button--small"
+                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                  disabled={page === 1}
+                >
+                  Newer
+                </button>
+                <span className="hint">Page {page}</span>
+                <button
+                  type="button"
+                  className="button button--small"
+                  onClick={() => setPage((value) => value + 1)}
+                  disabled={!list.data.hasMore}
+                >
+                  Older
+                </button>
+              </div>
+            ) : null}
           </section>
         </div>
 
@@ -136,7 +165,6 @@ export function LeadersAnnouncementsPage() {
           onCancel={() => setConfirmRemove(null)}
         />
       </AppLayout>
-    </RequireLevel>
   )
 }
 
@@ -208,6 +236,14 @@ function ClanInitial({ name }: { name: string }) {
 }
 
 export function LeadersPlayersPage() {
+  return (
+    <RequireLevel level="co-leader" notice="members">
+      <LeadersPlayersInner />
+    </RequireLevel>
+  )
+}
+
+function LeadersPlayersInner() {
   const [clanFilter, setClanFilter] = useState<string | null>(null)
   const [listFilter, setListFilter] = useState<ListChoice>('all')
   const [homeClans, setHomeClans] = useState<{ tag: string; name: string }[]>([])
@@ -268,7 +304,6 @@ export function LeadersPlayersPage() {
   }
 
   return (
-    <RequireLevel level="co-leader" notice="members">
       <AppLayout>
         <div className="page">
           <PageHeader
@@ -425,6 +460,5 @@ export function LeadersPlayersPage() {
           {data && data.clans.length === 0 ? <EmptyState title="No home clans are set up yet." /> : null}
         </div>
       </AppLayout>
-    </RequireLevel>
   )
 }
