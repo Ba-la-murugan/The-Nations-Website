@@ -5,9 +5,10 @@ import { AppLayout } from '../../components/AppLayout'
 import { RequireSession } from '../../components/gates'
 import { ErrorState, LoadingBlock, PageHeader } from '../../components/ui'
 import { api, ApiFailure } from '../../lib/api'
+import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { formatDateTime, safeInternalPath } from '../../lib/format'
-import type { NotificationSettings, Notifications } from '../../lib/types'
+import type { NotificationItem, NotificationSettings, Notifications } from '../../lib/types'
 
 const KINDS: Array<{ key: string; label: string }> = [
   { key: 'cwl-open', label: 'A CWL clan opened' },
@@ -46,8 +47,10 @@ export function NotificationsPage() {
 }
 
 function NotificationsInner() {
+  const { reload: reloadSession } = useSession()
   const [page, setPage] = useState(1)
   const [tab, setTab] = useState<'all' | 'unread'>('all')
+  const [locallyRead, setLocallyRead] = useState<Set<string>>(() => new Set())
   const list = useApi<Notifications>(`/api/notifications?page=${page}`, [page])
   const settings = useApi<{ settings: NotificationSettings }>('/api/notifications/settings')
   const [busy, setBusy] = useState(false)
@@ -157,12 +160,26 @@ function NotificationsInner() {
     }
   }
 
+  function markOneRead(item: NotificationItem) {
+    if (item.read || locallyRead.has(item.id)) return
+    setLocallyRead((prev) => {
+      const next = new Set(prev)
+      next.add(item.id)
+      return next
+    })
+    void api('/api/notifications/read', { method: 'POST', body: { ids: [item.id] } })
+      .then(() => reloadSession())
+      .catch(() => undefined)
+  }
+
   async function markAll() {
     setBusy(true)
     setMessage(null)
     try {
       await api('/api/notifications/read', { method: 'POST', body: { all: true } })
+      setLocallyRead(new Set())
       list.reload()
+      await reloadSession()
       setMessage('All notifications marked as read.')
     } catch (error) {
       setMessage(error instanceof ApiFailure ? error.message : 'Something went wrong.')
@@ -184,9 +201,18 @@ function NotificationsInner() {
     }
   }
 
-  const allItems = list.data?.items ?? []
+  const rawItems = list.data?.items ?? []
+  const allItems = rawItems.map((item) =>
+    locallyRead.has(item.id) ? { ...item, read: true } : item,
+  )
   const shownItems = tab === 'unread' ? allItems.filter((item) => !item.read) : allItems
-  const unreadCount = list.data?.unread ?? allItems.filter((item) => !item.read).length
+  const locallyMarkedOnPage = rawItems.filter(
+    (item) => !item.read && locallyRead.has(item.id),
+  ).length
+  const unreadCount =
+    list.data?.unread !== undefined
+      ? Math.max(0, list.data.unread - locallyMarkedOnPage)
+      : allItems.filter((item) => !item.read).length
 
   return (
     <AppLayout>
@@ -264,7 +290,12 @@ function NotificationsInner() {
                     </div>
                     {item.link ? (
                       <div style={{ fontSize: 'var(--text-small)', marginTop: '3px' }}>
-                        <Link to={safeInternalPath(item.link)}>Open →</Link>
+                        <Link
+                          to={safeInternalPath(item.link)}
+                          onClick={() => markOneRead(item)}
+                        >
+                          Open →
+                        </Link>
                       </div>
                     ) : null}
                   </div>
