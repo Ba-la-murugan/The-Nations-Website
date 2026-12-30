@@ -12,7 +12,7 @@ import type { Announcement, PublicClans, PulsePage } from '../../lib/types'
 
 export function LeadersAnnouncementsPage() {
   return (
-    <RequireLevel level="co-leader" notice="members">
+    <RequireLevel level="co-leader">
       <LeadersAnnouncementsInner />
     </RequireLevel>
   )
@@ -237,7 +237,7 @@ function ClanInitial({ name }: { name: string }) {
 
 export function LeadersPlayersPage() {
   return (
-    <RequireLevel level="co-leader" notice="members">
+    <RequireLevel level="co-leader">
       <LeadersPlayersInner />
     </RequireLevel>
   )

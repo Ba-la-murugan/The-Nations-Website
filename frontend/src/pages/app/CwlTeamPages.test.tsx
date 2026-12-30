@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { CwlBotPage } from './CwlTeamPages'
+import { CwlBotPage, CwlResultsPage, CwlRulePage } from './CwlTeamPages'
+import { LeadersAnnouncementsPage, LeadersPlayersPage } from './LeadersPages'
+import { RepsWarsPage } from './RepsPages'
 import { SessionProvider, type Viewer } from '../../lib/session'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -258,5 +260,55 @@ describe('CwlBotPage draft save and reset behavior', () => {
 
     expect(textarea.value).toBe('Keep this draft on failure')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Too many changes')
+  })
+
+  test.each([
+    { name: 'LeadersAnnouncementsPage', path: '/app/leaders/announcements', element: <LeadersAnnouncementsPage /> },
+    { name: 'LeadersPlayersPage', path: '/app/leaders/players', element: <LeadersPlayersPage /> },
+    { name: 'RepsWarsPage', path: '/app/reps/wars', element: <RepsWarsPage /> },
+    { name: 'CwlBotPage', path: '/app/cwl-team/bot', element: <CwlBotPage /> },
+    { name: 'CwlRulePage', path: '/app/cwl-team/which-clan', element: <CwlRulePage /> },
+    { name: 'CwlResultsPage', path: '/app/cwl-team/results', element: <CwlResultsPage /> },
+  ])('$name redirects a logged-in Guest to /404 instead of showing the Members notice', async ({ path, element }) => {
+    const guestViewer: Viewer = {
+      loggedIn: true,
+      displayName: 'Guest',
+      pictureUrl: null,
+      level: 'guest',
+      role: 'none',
+      cwlTeam: false,
+      recentLogin: true,
+      discordTwoFactor: false,
+      unreadNotifications: 0,
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url === '/api/me') return jsonResponse(guestViewer)
+      return jsonResponse({}, 404)
+    })
+
+    function LocationProbe() {
+      const location = useLocation()
+      return <output data-testid="location">{location.pathname}</output>
+    }
+
+    await act(async () => {
+      root.render(
+        <SessionProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <LocationProbe />
+            <Routes>
+              <Route path={path} element={element} />
+              <Route path="/404" element={<div data-testid="not-found">404</div>} />
+            </Routes>
+          </MemoryRouter>
+        </SessionProvider>,
+      )
+    })
+
+    expect(container.querySelector('[data-testid="location"]')?.textContent).toBe('/404')
+    expect(container.querySelector('[data-testid="not-found"]')).toBeTruthy()
+    expect(container.textContent).not.toContain('Link your Clash of Clans account to unlock this page')
   })
 })

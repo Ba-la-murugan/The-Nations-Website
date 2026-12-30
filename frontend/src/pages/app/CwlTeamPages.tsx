@@ -27,7 +27,7 @@ function BotUnavailable({ error }: { error: ApiFailure }) {
 
 export function CwlBotPage() {
   return (
-    <RequireLevel level="cwl-team" notice="members">
+    <RequireLevel level="cwl-team">
       <CwlBotInner />
     </RequireLevel>
   )
@@ -463,7 +463,7 @@ type RulePayload = { rule: { league: string; levels: number[] }[]; leagues: stri
 
 export function CwlRulePage() {
   return (
-    <RequireLevel level="cwl-team" notice="members">
+    <RequireLevel level="cwl-team">
       <CwlRuleInner />
     </RequireLevel>
   )
@@ -572,7 +572,7 @@ function CwlRuleInner() {
 
 export function CwlResultsPage() {
   return (
-    <RequireLevel level="cwl-team" notice="members">
+    <RequireLevel level="cwl-team">
       <CwlResultsInner />
     </RequireLevel>
   )

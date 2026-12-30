@@ -50,7 +50,7 @@ export function ClanWeightsButton({ url }: { url: string }) {
 
 export function RepsWarsPage() {
   return (
-    <RequireLevel level="rep" notice="members">
+    <RequireLevel level="rep">
       <RepsWarsInner />
     </RequireLevel>
   )
