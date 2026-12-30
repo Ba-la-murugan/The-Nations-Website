@@ -92,16 +92,17 @@ function makeVirtualAuthenticator() {
     credId,
     registrationResponse(
       challenge: string,
-      overrides: { publicKeyAlgorithm?: unknown; transports?: unknown } = {},
+      overrides: { publicKeyAlgorithm?: unknown; transports?: unknown; uv?: boolean } = {},
     ) {
       const clientData = Buffer.from(
         JSON.stringify({ type: 'webauthn.create', challenge, origin: ORIGIN, crossOrigin: false }),
       )
       const credIdLen = Buffer.alloc(2)
       credIdLen.writeUInt16BE(credIdBytes.length, 0)
+      const flags = overrides.uv === false ? 0x41 : 0x45 // UP | AT (+ UV when true)
       const authData = Buffer.concat([
         rpIdHash,
-        Buffer.from([0x45]), // UP | UV | AT
+        Buffer.from([flags]),
         Buffer.alloc(4), // signCount = 0
         Buffer.alloc(16), // aaguid
         credIdLen,
@@ -129,13 +130,14 @@ function makeVirtualAuthenticator() {
         },
       }
     },
-    authenticationResponse(challenge: string, signCount = 1) {
+    authenticationResponse(challenge: string, signCount = 1, options: { uv?: boolean } = {}) {
       const clientData = Buffer.from(
         JSON.stringify({ type: 'webauthn.get', challenge, origin: ORIGIN, crossOrigin: false }),
       )
       const counter = Buffer.alloc(4)
       counter.writeUInt32BE(signCount, 0)
-      const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([0x05]), counter])
+      const flags = options.uv === false ? 0x01 : 0x05 // UP (+ UV when true)
+      const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([flags]), counter])
       const clientDataHash = createHash('sha256').update(clientData).digest()
       const signature = sign('sha256', Buffer.concat([authenticatorData, clientDataHash]), privateKey)
       return {
@@ -262,9 +264,16 @@ test('passkey registration start requires a recent login and rejects unknown fie
   expect(okRes.status).toBe(200)
   const cookie = cookieValue(okRes.headers.get('set-cookie'), '__Host-tn_passkey')
   expect(cookie).toBeTruthy()
-  const body = (await okRes.json()) as { options: { rp: { id: string }; challenge: string } }
+  const body = (await okRes.json()) as {
+    options: {
+      rp: { id: string }
+      challenge: string
+      authenticatorSelection?: { userVerification?: string }
+    }
+  }
   expect(body.options.rp.id).toBe('thenations.test')
   expect(body.options.challenge).toBeTruthy()
+  expect(body.options.authenticatorSelection?.userVerification).toBe('required')
 })
 
 test('passkey finish endpoints enforce Content-Type 415, 16 KB body cap 413, and strict unknown-key rejection 400', async () => {
@@ -464,6 +473,8 @@ test('passkey login start sets single-use challenge cookie and rejects invalid, 
   expect(start.status).toBe(200)
   const challengeCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_passkey')
   expect(challengeCookie).toBeTruthy()
+  const startPayload = (await start.json()) as { options: { userVerification?: string } }
+  expect(startPayload.options.userVerification).toBe('required')
 
   // Incomplete assertion payload missing required WebAuthn fields -> 400
   const incompleteFinish = await app.request('/api/auth/passkey/finish', {
@@ -477,19 +488,12 @@ test('passkey login start sets single-use challenge cookie and rejects invalid, 
   })
   expect(incompleteFinish.status).toBe(400)
 
-  const startFresh = await app.request('/api/auth/passkey/start', {
-    method: 'POST',
-    headers: { Origin: ORIGIN },
-  })
-  const freshChallengeCookie = cookieValue(startFresh.headers.get('set-cookie'), '__Host-tn_passkey')
-  expect(freshChallengeCookie).toBeTruthy()
-
   // Invalid credential ID -> generic 401 and challenge is consumed.
   const finish = await app.request('/api/auth/passkey/finish', {
     method: 'POST',
     headers: {
       Origin: ORIGIN,
-      Cookie: `__Host-tn_passkey=${freshChallengeCookie}`,
+      Cookie: `__Host-tn_passkey=${challengeCookie}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ response: fakeAssertionPayload('non-existent-cred') }),
@@ -643,6 +647,126 @@ test.each([
     }),
   })
   expect(res.status).toBe(400)
+})
+
+test('passkey registration and login enforce WebAuthn user verification (UV)', async () => {
+  const personId = await seedPerson('Grace', { withGoogle: true })
+  const sessionToken = await createSession(pool, personId, 'google', false, NOW)
+  const app = makeApp(NOW)
+  const authn = makeVirtualAuthenticator()
+
+  // 1. Registration with UV absent is rejected with 400 and stores nothing.
+  const startNoUv = await app.request('/api/me/passkeys/register/start', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ label: 'No UV Key' }),
+  })
+  expect(startNoUv.status).toBe(200)
+  const regNoUvCookie = cookieValue(startNoUv.headers.get('set-cookie'), '__Host-tn_passkey')
+  const { options: regNoUvOptions } = (await startNoUv.json()) as { options: { challenge: string } }
+
+  const finishNoUv = await app.request('/api/me/passkeys/register/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}; __Host-tn_passkey=${regNoUvCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: authn.registrationResponse(regNoUvOptions.challenge, { uv: false }),
+    }),
+  })
+  expect(finishNoUv.status).toBe(400)
+  expect((await pool.query('SELECT count(*)::int AS count FROM passkeys')).rows[0].count).toBe(0)
+
+  // 2. Registration with UV present succeeds.
+  const startUv = await app.request('/api/me/passkeys/register/start', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ label: 'Verified Key' }),
+  })
+  const regUvCookie = cookieValue(startUv.headers.get('set-cookie'), '__Host-tn_passkey')
+  const { options: regUvOptions } = (await startUv.json()) as { options: { challenge: string } }
+
+  const finishUv = await app.request('/api/me/passkeys/register/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}; __Host-tn_passkey=${regUvCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: authn.registrationResponse(regUvOptions.challenge, { uv: true }),
+    }),
+  })
+  expect(finishUv.status).toBe(200)
+
+  // 3. Login assertion with UV absent is rejected with 401 and sets no session cookie.
+  const loginStartNoUv = await app.request('/api/auth/passkey/start', {
+    method: 'POST',
+    headers: { Origin: ORIGIN },
+  })
+  expect(loginStartNoUv.status).toBe(200)
+  const loginNoUvCookie = cookieValue(loginStartNoUv.headers.get('set-cookie'), '__Host-tn_passkey')
+  const { options: loginNoUvOptions } = (await loginStartNoUv.json()) as {
+    options: { challenge: string }
+  }
+
+  const loginFinishNoUv = await app.request('/api/auth/passkey/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_passkey=${loginNoUvCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: authn.authenticationResponse(loginNoUvOptions.challenge, 1, { uv: false }),
+      returnPath: '/app/profile',
+    }),
+  })
+  expect(loginFinishNoUv.status).toBe(401)
+  expect(cookieValue(loginFinishNoUv.headers.get('set-cookie'), '__Host-tn_session')).toBeNull()
+
+  // 4. Login assertion with UV present succeeds and establishes a valid session.
+  const loginStartUv = await app.request('/api/auth/passkey/start', {
+    method: 'POST',
+    headers: { Origin: ORIGIN },
+  })
+  expect(loginStartUv.status).toBe(200)
+  const loginUvCookie = cookieValue(loginStartUv.headers.get('set-cookie'), '__Host-tn_passkey')
+  const { options: loginUvOptions } = (await loginStartUv.json()) as {
+    options: { challenge: string }
+  }
+
+  const loginFinishUv = await app.request('/api/auth/passkey/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_passkey=${loginUvCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: authn.authenticationResponse(loginUvOptions.challenge, 2, { uv: true }),
+      returnPath: '/app/profile',
+    }),
+  })
+  expect(loginFinishUv.status).toBe(200)
+  expect(await loginFinishUv.json()).toEqual({ ok: true, redirect: '/app/profile' })
+  const newSession = cookieValue(loginFinishUv.headers.get('set-cookie'), '__Host-tn_session')
+  expect(newSession).toBeTruthy()
+
+  const me = await app.request('/api/me', {
+    headers: { Cookie: `__Host-tn_session=${newSession}` },
+  })
+  expect(await me.json()).toMatchObject({ loggedIn: true, displayName: 'Grace' })
 })
 
 test('deleting an account cascades and removes its passkeys', async () => {

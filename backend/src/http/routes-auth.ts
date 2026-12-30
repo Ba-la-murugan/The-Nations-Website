@@ -179,166 +179,8 @@ function clearAuthCookies(c: Context<Env>): void {
 }
 
 export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Services): void {
-  defineRoute(app, 'GET', '/api/auth/:provider/start', async (c) => {
-    assertSameOriginNavigation(c, services.config.publicUrl)
-    const started = await beginOAuth(c, pool, services, {
-      returnRaw: c.req.query('return'),
-      link: c.req.query('link') === '1',
-    })
-    return c.redirect(started.url)
-  })
-
-  defineRoute(app, 'POST', '/api/auth/:provider/start', async (c) => {
-    const body = await readJson(c, startOAuthBody, SMALL_BODY)
-    const started = await beginOAuth(c, pool, services, {
-      returnRaw: body.return,
-      link: body.link === true,
-    })
-    return c.json({ url: started.url })
-  })
-
-  defineRoute(app, 'GET', '/api/auth/:provider/callback', async (c) => {
-    const provider = providerOf(c.req.param('provider'))
-    const client = clientFor(services, provider)
-    const publicUrl = services.config.publicUrl
-    const id = getCookie(c, LOGIN_COOKIE)
-    const code = c.req.query('code')
-    const state = c.req.query('state')
-    const now = services.now()
-
-    if (!publicUrl) return c.redirect('/login?error=1')
-
-    const limited = await hit(pool, `login-cb:${c.get('ip')}`, LIMITS.login, now)
-    if (!limited.allowed) return c.redirect('/login?error=1')
-
-    // Discord and Google echo state; BAND's documented redirect carries only the code,
-    // so there the HttpOnly attempt cookie is the only binding (DEVIATIONS D-20).
-    if (!id || !code || ((provider === 'discord' || provider === 'google') && !state)) {
-      return c.redirect('/login?error=1')
-    }
-
-    setCookie(c, LOGIN_COOKIE, '', clearedCookie())
-
-    const attempt = await consumeAttempt(pool, { id, provider, state: state ?? null, now })
-    if (!attempt) return c.redirect('/login?error=1')
-
-    // Linking a second sign-in requires the same active, recent session that
-    // started the link flow, defeating cross-site link injection.
-    if (attempt.purpose === 'link') {
-      const viewer = c.get('viewer')
-      if (!attempt.person_id || !viewer || !viewer.recentLogin || viewer.personId !== attempt.person_id) {
-        return c.redirect('/login?error=1')
-      }
-    }
-
-    let profile
-    try {
-      profile = await finishAttempt({
-        provider,
-        client,
-        attempt,
-        code,
-        publicUrl,
-        fetchImpl: services.fetchImpl,
-        now,
-      })
-    } catch (error) {
-      logError('auth.oauth_callback', error, { requestId: c.get('requestId'), provider })
-      return c.redirect('/login?error=1')
-    }
-
-    let personId = ''
-
-    try {
-      personId = await withTransaction(pool, async (dbClient) => {
-        let resolvedPersonId = ''
-        let linkConflict = false
-
-        const existing = await dbClient.query<{ person_id: string }>(
-          'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2 FOR UPDATE',
-          [provider, profile.providerUserId],
-        )
-
-        if (attempt.purpose === 'link') {
-          resolvedPersonId = attempt.person_id ?? ''
-          const owner = existing.rows[0]?.person_id
-          if (owner && owner !== resolvedPersonId) {
-            linkConflict = true
-          } else {
-            const sameProvider = await dbClient.query<{ provider_user_id: string }>(
-              'SELECT provider_user_id FROM logins WHERE person_id = $1 AND provider = $2 FOR UPDATE',
-              [resolvedPersonId, provider],
-            )
-            if (
-              sameProvider.rows[0] &&
-              sameProvider.rows[0].provider_user_id !== profile.providerUserId
-            ) {
-              linkConflict = true
-            } else {
-              const upserted = await dbClient.query(
-                `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
-                 ON CONFLICT (provider, provider_user_id) DO UPDATE SET person_id = EXCLUDED.person_id
-                 WHERE logins.person_id = EXCLUDED.person_id`,
-                [resolvedPersonId, provider, profile.providerUserId],
-              )
-              if (upserted.rowCount === 0) linkConflict = true
-            }
-          }
-        } else if (existing.rows[0]) {
-          resolvedPersonId = existing.rows[0].person_id
-        } else {
-          resolvedPersonId = randomUUID()
-          await dbClient.query(
-            'INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)',
-            [resolvedPersonId, profile.name, profile.pictureUrl],
-          )
-          const inserted = await dbClient.query<{ person_id: string }>(
-            `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
-             ON CONFLICT (provider, provider_user_id) DO NOTHING
-             RETURNING person_id`,
-            [resolvedPersonId, provider, profile.providerUserId],
-          )
-          if (inserted.rowCount === 0) {
-            await dbClient.query('DELETE FROM people WHERE id = $1', [resolvedPersonId])
-            const winner = await dbClient.query<{ person_id: string }>(
-              'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2',
-              [provider, profile.providerUserId],
-            )
-            resolvedPersonId = winner.rows[0]?.person_id ?? ''
-          }
-        }
-
-        if (linkConflict || !resolvedPersonId) {
-          throw new OAuthTransactionAbort(
-            linkConflict ? '/login?error=1&reason=linked' : '/login?error=1',
-          )
-        }
-
-        await dbClient.query(
-          'UPDATE people SET display_name = $2, picture_url = $3 WHERE id = $1',
-          [resolvedPersonId, profile.name, profile.pictureUrl],
-        )
-
-        return resolvedPersonId
-      })
-    } catch (error) {
-      if (error instanceof OAuthTransactionAbort) {
-        return c.redirect(error.redirectTo)
-      }
-      logError('auth.oauth_save', error, { requestId: c.get('requestId'), provider })
-      return c.redirect('/login?error=1')
-    }
-
-    // Every login makes a new session (S4, S5).
-    const previous = getCookie(c, SESSION_COOKIE)
-    if (previous) await endSession(pool, previous)
-
-    const token = await createSession(pool, personId, provider, profile.discordTwoFactor, now)
-    setCookie(c, SESSION_COOKIE, token, sessionCookie(token))
-
-    return c.redirect(safeReturnPath(attempt.return_path ?? undefined))
-  })
-
+  // Static auth routes must be registered before parameterized /api/auth/:provider/*
+  // routes so Hono does not match :provider = "passkey" on POST /api/auth/passkey/start.
   defineRoute(app, 'POST', '/api/auth/passkey/start', async (c) => {
     if (!services.config.publicUrl) {
       throw new HttpError(503, 'Login needs the site address to be set up.', 'login-unavailable')
@@ -431,5 +273,183 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     await endAllSessions(pool, viewer.personId)
     clearAuthCookies(c)
     return c.json({ ok: true })
+  })
+
+  defineRoute(app, 'GET', '/api/auth/:provider/start', async (c) => {
+    assertSameOriginNavigation(c, services.config.publicUrl)
+    if (c.req.query('link') !== undefined) {
+      throw new HttpError(405, 'Use POST to link another login.')
+    }
+    const started = await beginOAuth(c, pool, services, {
+      returnRaw: c.req.query('return'),
+      link: false,
+    })
+    return c.redirect(started.url)
+  })
+
+  defineRoute(app, 'POST', '/api/auth/:provider/start', async (c) => {
+    const body = await readJson(c, startOAuthBody, SMALL_BODY)
+    const started = await beginOAuth(c, pool, services, {
+      returnRaw: body.return,
+      link: body.link === true,
+    })
+    return c.json({ url: started.url })
+  })
+
+  defineRoute(app, 'GET', '/api/auth/:provider/callback', async (c) => {
+    const provider = providerOf(c.req.param('provider'))
+    const client = clientFor(services, provider)
+    const publicUrl = services.config.publicUrl
+    const id = getCookie(c, LOGIN_COOKIE)
+    const code = c.req.query('code')
+    const state = c.req.query('state')
+    const now = services.now()
+
+    if (!publicUrl) return c.redirect('/login?error=1')
+
+    const limited = await hit(pool, `login-cb:${c.get('ip')}`, LIMITS.login, now)
+    if (!limited.allowed) return c.redirect('/login?error=1')
+
+    // Discord and Google echo state; BAND's documented redirect carries only the code,
+    // so there the HttpOnly attempt cookie is the only binding (DEVIATIONS D-20).
+    if (!id || !code || ((provider === 'discord' || provider === 'google') && !state)) {
+      return c.redirect('/login?error=1')
+    }
+
+    setCookie(c, LOGIN_COOKIE, '', clearedCookie())
+
+    const attempt = await consumeAttempt(pool, { id, provider, state: state ?? null, now })
+    if (!attempt) return c.redirect('/login?error=1')
+
+    // Linking a second sign-in requires the same active session that started
+    // the link flow (recentLogin was enforced when the 10-minute attempt was
+    // created on POST /start, so crossing the 10-minute boundary mid-redirect
+    // still completes cleanly).
+    if (attempt.purpose === 'link') {
+      const viewer = c.get('viewer')
+      if (!attempt.person_id || !viewer || viewer.personId !== attempt.person_id) {
+        return c.redirect('/login?error=1')
+      }
+    }
+
+    let profile
+    try {
+      profile = await finishAttempt({
+        provider,
+        client,
+        attempt,
+        code,
+        publicUrl,
+        fetchImpl: services.fetchImpl,
+        now,
+      })
+    } catch (error) {
+      logError('auth.oauth_callback', error, { requestId: c.get('requestId'), provider })
+      return c.redirect('/login?error=1')
+    }
+
+    let personId = ''
+
+    try {
+      personId = await withTransaction(pool, async (dbClient) => {
+        let resolvedPersonId = ''
+        let linkConflict = false
+
+        const existing = await dbClient.query<{ person_id: string }>(
+          'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2 FOR UPDATE',
+          [provider, profile.providerUserId],
+        )
+
+        if (attempt.purpose === 'link') {
+          resolvedPersonId = attempt.person_id ?? ''
+          const owner = existing.rows[0]?.person_id
+          if (owner && owner !== resolvedPersonId) {
+            linkConflict = true
+          } else {
+            const sameProvider = await dbClient.query<{ provider_user_id: string }>(
+              'SELECT provider_user_id FROM logins WHERE person_id = $1 AND provider = $2 FOR UPDATE',
+              [resolvedPersonId, provider],
+            )
+            if (
+              sameProvider.rows[0] &&
+              sameProvider.rows[0].provider_user_id !== profile.providerUserId
+            ) {
+              linkConflict = true
+            } else {
+              const upserted = await dbClient.query(
+                `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
+                 ON CONFLICT (provider, provider_user_id) DO UPDATE SET person_id = EXCLUDED.person_id
+                 WHERE logins.person_id = EXCLUDED.person_id`,
+                [resolvedPersonId, provider, profile.providerUserId],
+              )
+              if (upserted.rowCount === 0) linkConflict = true
+            }
+          }
+        } else if (existing.rows[0]) {
+          resolvedPersonId = existing.rows[0].person_id
+        } else {
+          resolvedPersonId = randomUUID()
+          await dbClient.query(
+            'INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)',
+            [resolvedPersonId, profile.name, profile.pictureUrl],
+          )
+          const inserted = await dbClient.query<{ person_id: string }>(
+            `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
+             ON CONFLICT (provider, provider_user_id) DO NOTHING
+             RETURNING person_id`,
+            [resolvedPersonId, provider, profile.providerUserId],
+          )
+          if (inserted.rowCount === 0) {
+            await dbClient.query('DELETE FROM people WHERE id = $1', [resolvedPersonId])
+            const winner = await dbClient.query<{ person_id: string }>(
+              'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2',
+              [provider, profile.providerUserId],
+            )
+            resolvedPersonId = winner.rows[0]?.person_id ?? ''
+          }
+        }
+
+        if (linkConflict || !resolvedPersonId) {
+          throw new OAuthTransactionAbort(
+            linkConflict ? '/login?error=1&reason=linked' : '/login?error=1',
+          )
+        }
+
+        if (attempt.purpose === 'link') {
+          await dbClient.query(
+            `UPDATE people
+                SET display_name = COALESCE(NULLIF(BTRIM(display_name), ''), $2),
+                    picture_url = COALESCE(NULLIF(BTRIM(picture_url), ''), $3)
+              WHERE id = $1`,
+            [resolvedPersonId, profile.name, profile.pictureUrl],
+          )
+        } else {
+          await dbClient.query(
+            'UPDATE people SET display_name = $2, picture_url = $3 WHERE id = $1',
+            [resolvedPersonId, profile.name, profile.pictureUrl],
+          )
+        }
+
+        return resolvedPersonId
+      })
+    } catch (error) {
+      if (error instanceof OAuthTransactionAbort) {
+        return c.redirect(error.redirectTo)
+      }
+      logError('auth.oauth_save', error, { requestId: c.get('requestId'), provider })
+      return c.redirect('/login?error=1')
+    }
+
+    // Preserve the active session (including discordTwoFactor) when linking a
+    // second provider; create a fresh session on every sign-in (S4, S5).
+    if (attempt.purpose !== 'link') {
+      const previous = getCookie(c, SESSION_COOKIE)
+      if (previous) await endSession(pool, previous)
+
+      const token = await createSession(pool, personId, provider, profile.discordTwoFactor, now)
+      setCookie(c, SESSION_COOKIE, token, sessionCookie(token))
+    }
+
+    return c.redirect(safeReturnPath(attempt.return_path ?? undefined))
   })
 }

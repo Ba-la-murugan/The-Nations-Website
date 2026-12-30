@@ -90,7 +90,7 @@ export async function startPasskeyRegistration(
     })),
     authenticatorSelection: {
       residentKey: 'required',
-      userVerification: 'preferred',
+      userVerification: 'required',
     },
   })
 
@@ -137,7 +137,7 @@ export async function finishPasskeyRegistration(
     expectedOrigin: origin,
     expectedRPID: rpID,
     requireUserPresence: true,
-    requireUserVerification: false,
+    requireUserVerification: true,
   })
 
   if (!verification.verified || !verification.registrationInfo) return null
@@ -173,7 +173,7 @@ export async function startPasskeyLogin(
   const { rpID } = relyingParty(args.publicUrl)
   const options = await generateAuthenticationOptions({
     rpID,
-    userVerification: 'preferred',
+    userVerification: 'required',
   })
 
   const token = newToken()
@@ -221,7 +221,7 @@ export async function finishPasskeyLogin(
     expectedChallenge: challengeRow.challenge,
     expectedOrigin: origin,
     expectedRPID: rpID,
-    requireUserVerification: false,
+    requireUserVerification: true,
     credential: {
       id: stored.id,
       publicKey: new Uint8Array(stored.public_key),

@@ -240,7 +240,27 @@ test('logging out ends the session and works cleanly even when the session cooki
   expect(repeatLogout.status).toBe(200)
 })
 
-test('a second login is linked with active session verification, and duplicate or cross-user linking is refused', async () => {
+async function postLinkStart(
+  instance: ReturnType<typeof createApp>,
+  provider: 'discord' | 'google' | 'band',
+  sessionCookie?: string,
+  returnPath?: string,
+) {
+  const headers: Record<string, string> = {
+    Origin: 'https://thenations.test',
+    'Content-Type': 'application/json',
+  }
+  if (sessionCookie) headers.Cookie = `__Host-tn_session=${sessionCookie}`
+  const body: Record<string, unknown> = { link: true }
+  if (returnPath !== undefined) body.return = returnPath
+  return instance.request(`/api/auth/${provider}/start`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  })
+}
+
+test('a second login is linked via POST with active session verification, and GET link=1 or duplicate/cross-user linking is refused', async () => {
   const instance = app()
 
   const first = randomUUID()
@@ -251,11 +271,18 @@ test('a second login is linked with active session verification, and duplicate o
   )
   const firstSession = await createSession(pool, first, 'band', false, NOW)
 
-  // Missing session on link start -> 401
-  const noSessionStart = await instance.request('/api/auth/discord/start?link=1')
+  // GET /start?link=1 is disallowed even with a fresh session (POST only).
+  const getLink = await instance.request('/api/auth/discord/start?link=1', {
+    headers: { Cookie: `__Host-tn_session=${firstSession}` },
+  })
+  expect(getLink.status).toBe(405)
+  expect((await pool.query('SELECT count(*)::int AS count FROM login_attempts')).rows[0].count).toBe(0)
+
+  // Missing session on POST link start -> 401
+  const noSessionStart = await postLinkStart(instance, 'discord')
   expect(noSessionStart.status).toBe(401)
 
-  // Stale session (>10 min) on link start -> 401 recent-login
+  // Stale session (>10 min) on POST link start -> 401 recent-login
   const staleSession = await createSession(
     pool,
     first,
@@ -263,17 +290,14 @@ test('a second login is linked with active session verification, and duplicate o
     false,
     new Date(NOW.getTime() - 15 * 60 * 1000),
   )
-  const staleStart = await instance.request('/api/auth/discord/start?link=1', {
-    headers: { Cookie: `__Host-tn_session=${staleSession}` },
-  })
+  const staleStart = await postLinkStart(instance, 'discord', staleSession)
   expect(staleStart.status).toBe(401)
   expect(await staleStart.json()).toMatchObject({ reason: 'recent-login' })
 
-  const start = await instance.request('/api/auth/discord/start?link=1', {
-    headers: { Cookie: `__Host-tn_session=${firstSession}` },
-  })
-  expect(start.status).toBe(302)
-  const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const start = await postLinkStart(instance, 'discord', firstSession)
+  expect(start.status).toBe(200)
+  const startBody = (await start.json()) as { url: string }
+  const state = new URL(startBody.url).searchParams.get('state') ?? ''
   const attempt = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
 
   const linked = await instance.request(
@@ -291,11 +315,9 @@ test('a second login is linked with active session verification, and duplicate o
   // Re-linking a different Discord account onto `first` refuses cleanly with reason=linked (not 500).
   const differentDiscordApp = app({ discordId: 'discord-different-99' })
   const relinkSession = await createSession(pool, first, 'band', false, NOW)
-  const relinkStart = await differentDiscordApp.request('/api/auth/discord/start?link=1', {
-    headers: { Cookie: `__Host-tn_session=${relinkSession}` },
-  })
-  const relinkState =
-    new URL(relinkStart.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const relinkStart = await postLinkStart(differentDiscordApp, 'discord', relinkSession)
+  const relinkBody = (await relinkStart.json()) as { url: string }
+  const relinkState = new URL(relinkBody.url).searchParams.get('state') ?? ''
   const relinkAttempt = cookieValue(relinkStart.headers.get('set-cookie'), '__Host-tn_login')
   const relinkCb = await differentDiscordApp.request(
     `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(relinkState)}`,
@@ -317,10 +339,9 @@ test('a second login is linked with active session verification, and duplicate o
   )
   const secondSession = await createSession(pool, second, 'band', false, NOW)
 
-  const startTwo = await instance.request('/api/auth/discord/start?link=1', {
-    headers: { Cookie: `__Host-tn_session=${secondSession}` },
-  })
-  const stateTwo = new URL(startTwo.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const startTwo = await postLinkStart(instance, 'discord', secondSession)
+  const startTwoBody = (await startTwo.json()) as { url: string }
+  const stateTwo = new URL(startTwoBody.url).searchParams.get('state') ?? ''
   const attemptTwo = cookieValue(startTwo.headers.get('set-cookie'), '__Host-tn_login')
 
   // Attempting to complete User 2's link attempt while holding User 1's session (or no session) is refused.
@@ -331,17 +352,144 @@ test('a second login is linked with active session verification, and duplicate o
   expect(hijacked.headers.get('location')).toBe('/login?error=1')
 
   // Fresh attempt by User 2 with User 2's session -> refused as already linked to User 1.
-  const startThree = await instance.request('/api/auth/discord/start?link=1', {
-    headers: { Cookie: `__Host-tn_session=${secondSession}` },
-  })
-  const stateThree =
-    new URL(startThree.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const startThree = await postLinkStart(instance, 'discord', secondSession)
+  const startThreeBody = (await startThree.json()) as { url: string }
+  const stateThree = new URL(startThreeBody.url).searchParams.get('state') ?? ''
   const attemptThree = cookieValue(startThree.headers.get('set-cookie'), '__Host-tn_login')
   const refused = await instance.request(
     `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(stateThree)}`,
     { headers: { Cookie: `__Host-tn_login=${attemptThree}; __Host-tn_session=${secondSession}` } },
   )
   expect(refused.headers.get('location')).toBe('/login?error=1&reason=linked')
+})
+
+test('OAuth link callback succeeds across the 10-minute recentLogin boundary and preserves existing profile and session', async () => {
+  let clock = new Date(NOW.getTime() + 9 * 60 * 1000 + 30 * 1000) // 9m30s after login
+
+  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+    const target = String(url)
+    if (target === 'https://oauth2.googleapis.com/token') {
+      const body =
+        init?.body instanceof URLSearchParams
+          ? init.body
+          : new URLSearchParams(String(init?.body ?? ''))
+      if (!body.get('code_verifier')) return new Response('{}', { status: 400 })
+      return new Response(JSON.stringify({ access_token: 'google-token' }), { status: 200 })
+    }
+    if (target === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      return new Response(
+        JSON.stringify({
+          sub: 'google-secondary-1',
+          name: 'Secondary Google Name',
+          picture: null,
+        }),
+        { status: 200 },
+      )
+    }
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+
+  const instance = createApp(pool, {
+    servePages: false,
+    config: { publicUrl: 'https://thenations.test', google: GOOGLE },
+    fetchImpl,
+    now: () => clock,
+  })
+
+  const personId = randomUUID()
+  const originalPicture = 'https://cdn.discordapp.com/avatars/123/orig.png?size=128'
+  await pool.query('INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)', [
+    personId,
+    'Primary Discord Name',
+    originalPicture,
+  ])
+  await pool.query(
+    "INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'discord', 'disc-primary')",
+    [personId],
+  )
+  // Session created at NOW with discordTwoFactor = true; at 9m30s it is still recentLogin.
+  const activeSession = await createSession(pool, personId, 'discord', true, NOW)
+
+  const start = await postLinkStart(instance, 'google', activeSession, '/app/profile')
+  expect(start.status).toBe(200)
+  const { url } = (await start.json()) as { url: string }
+  const state = new URL(url).searchParams.get('state') ?? ''
+  const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+
+  // Advance clock 45s to 10m15s after original login: viewer.recentLogin is now false,
+  // while the link attempt (10-minute TTL) is still valid.
+  clock = new Date(NOW.getTime() + 10 * 60 * 1000 + 15 * 1000)
+
+  const callback = await instance.request(
+    `/api/auth/google/callback?code=abc&state=${encodeURIComponent(state)}`,
+    { headers: { Cookie: `__Host-tn_login=${attemptCookie}; __Host-tn_session=${activeSession}` } },
+  )
+  expect(callback.status).toBe(302)
+  expect(callback.headers.get('location')).toBe('/app/profile')
+  // Active session cookie must not be overwritten on link.
+  expect(cookieValue(callback.headers.get('set-cookie'), '__Host-tn_session')).toBeNull()
+
+  // Existing display_name and picture_url are preserved rather than overwritten.
+  const person = await pool.query<{ display_name: string | null; picture_url: string | null }>(
+    'SELECT display_name, picture_url FROM people WHERE id = $1',
+    [personId],
+  )
+  expect(person.rows[0]).toEqual({
+    display_name: 'Primary Discord Name',
+    picture_url: originalPicture,
+  })
+
+  // Existing session remains active and keeps discordTwoFactor = true.
+  const me = await instance.request('/api/me', {
+    headers: { Cookie: `__Host-tn_session=${activeSession}` },
+  })
+  expect(await me.json()).toMatchObject({
+    loggedIn: true,
+    displayName: 'Primary Discord Name',
+    pictureUrl: originalPicture,
+    discordTwoFactor: true,
+  })
+})
+
+test('OAuth link callback fills empty display_name and picture_url when the primary profile had none', async () => {
+  const instance = googleApp({
+    sub: 'google-fill-1',
+    name: 'Filled Name',
+    picture: 'https://lh3.googleusercontent.com/a/filled',
+  })
+  const personId = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)', [
+    personId,
+    '',
+    null,
+  ])
+  await pool.query(
+    "INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'band-empty')",
+    [personId],
+  )
+  const session = await createSession(pool, personId, 'band', false, NOW)
+
+  const start = await postLinkStart(instance, 'google', session, '/app/profile')
+  expect(start.status).toBe(200)
+  const { url } = (await start.json()) as { url: string }
+  const state = new URL(url).searchParams.get('state') ?? ''
+  const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+
+  const callback = await instance.request(
+    `/api/auth/google/callback?code=abc&state=${encodeURIComponent(state)}`,
+    { headers: { Cookie: `__Host-tn_login=${attemptCookie}; __Host-tn_session=${session}` } },
+  )
+  expect(callback.status).toBe(302)
+  expect(callback.headers.get('location')).toBe('/app/profile')
+
+  const person = await pool.query<{ display_name: string | null; picture_url: string | null }>(
+    'SELECT display_name, picture_url FROM people WHERE id = $1',
+    [personId],
+  )
+  expect(person.rows[0]).toEqual({
+    display_name: 'Filled Name',
+    picture_url: 'https://lh3.googleusercontent.com/a/filled',
+  })
 })
 
 test('deleting an account refuses a stale login with 401 and removes the person on a fresh login', async () => {
