@@ -38,6 +38,8 @@ export function warLabel(state: WarState): string {
 
 type FetchOutcome<T> = { value: T; fetchedAt: Date; fresh: boolean } | null
 
+const inFlight = new Map<string, Promise<FetchOutcome<unknown>>>()
+
 async function cachedOrFetch<T>(
   pool: Pool,
   key: string,
@@ -57,21 +59,33 @@ async function cachedOrFetch<T>(
     return { value: cached.value, fetchedAt: cached.fetchedAt, fresh: true }
   }
 
-  try {
-    const value = await fetchValue()
-    const fetchedAt = now
-
-    try {
-      await writeCache(pool, key, value)
-    } catch {
-      // A cache write failure must not lose the answer we already have.
-    }
-
-    return { value, fetchedAt, fresh: true }
-  } catch {
-    // The game did not answer: the saved value stands, with its own time (S3).
-    return cached ? { value: cached.value, fetchedAt: cached.fetchedAt, fresh: false } : null
+  const existing = inFlight.get(key)
+  if (existing) {
+    return (await existing) as FetchOutcome<T>
   }
+
+  const run = (async (): Promise<FetchOutcome<T>> => {
+    try {
+      const value = await fetchValue()
+      const fetchedAt = now
+
+      try {
+        await writeCache(pool, key, value)
+      } catch {
+        // A cache write failure must not lose the answer we already have.
+      }
+
+      return { value, fetchedAt, fresh: true }
+    } catch {
+      // The game did not answer: the saved value stands, with its own time (S3).
+      return cached ? { value: cached.value, fetchedAt: cached.fetchedAt, fresh: false } : null
+    } finally {
+      inFlight.delete(key)
+    }
+  })()
+
+  inFlight.set(key, run as Promise<FetchOutcome<unknown>>)
+  return run
 }
 
 export async function homeClanData(

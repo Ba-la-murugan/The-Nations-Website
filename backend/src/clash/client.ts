@@ -269,43 +269,86 @@ export function createClashClient(options: ClashOptions): ClashClient {
   const baseUrl = options.baseUrl ?? CLASH_BASE
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? 10_000
+  const maxResponseBytes = 1024 * 1024
 
-  async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  async function readBoundedJson(response: Response): Promise<unknown> {
+    if (!response.body) {
+      return (await response.json()) as unknown
+    }
+
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          total += value.byteLength
+          if (total > maxResponseBytes) {
+            await reader.cancel().catch(() => undefined)
+            throw new ClashUnavailable('The game sent an oversized answer.')
+          }
+          chunks.push(value)
+        }
+      }
+    } finally {
+      reader.releaseLock()
+    }
+
+    return JSON.parse(Buffer.concat(chunks, total).toString('utf8')) as unknown
+  }
+
+  async function withTimeout<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
 
     try {
-      return await fetchImpl(`${baseUrl}${path}`, {
-        ...init,
-        headers: {
-          Authorization: `Bearer ${options.apiKey}`,
-          Accept: 'application/json',
-          ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-          ...init.headers,
-        },
-        signal: controller.signal,
-      })
-    } catch {
+      return await work(controller.signal)
+    } catch (error) {
+      if (error instanceof ClashUnavailable) throw error
       throw new ClashUnavailable('The game did not answer in time.')
     } finally {
       clearTimeout(timer)
     }
   }
 
+  async function request(
+    path: string,
+    signal: AbortSignal,
+    init: RequestInit = {},
+  ): Promise<Response> {
+    return fetchImpl(`${baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${options.apiKey}`,
+        Accept: 'application/json',
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...init.headers,
+      },
+      redirect: 'error',
+      signal,
+    })
+  }
+
   async function json(path: string): Promise<unknown> {
-    const response = await request(path)
+    return withTimeout(async (signal) => {
+      const response = await request(path, signal)
 
-    if (!response.ok) {
-      // 404 is a real answer (an unknown tag); the caller treats it as no data.
-      if (response.status === 404) throw new ClashUnavailable('The game does not know that tag.')
-      throw new ClashUnavailable('The game answered with a problem.')
-    }
+      if (!response.ok) {
+        // 404 is a real answer (an unknown tag); the caller treats it as no data.
+        if (response.status === 404) throw new ClashUnavailable('The game does not know that tag.')
+        throw new ClashUnavailable('The game answered with a problem.')
+      }
 
-    try {
-      return (await response.json()) as unknown
-    } catch {
-      throw new ClashUnavailable('The game sent an answer the site could not read.')
-    }
+      try {
+        return await readBoundedJson(response)
+      } catch (error) {
+        if (error instanceof ClashUnavailable) throw error
+        throw new ClashUnavailable('The game sent an answer the site could not read.')
+      }
+    })
   }
 
   return {
@@ -358,15 +401,17 @@ export function createClashClient(options: ClashOptions): ClashClient {
       const cleanTag = tag.toUpperCase().replace(/^#?/, '#')
       if (!TAG.test(cleanTag) || token.length === 0 || token.length > 200) return false
 
-      const response = await request(`/players/${encodeURIComponent(cleanTag)}/verifytoken`, {
-        method: 'POST',
-        body: JSON.stringify({ token }),
+      return withTimeout(async (signal) => {
+        const response = await request(`/players/${encodeURIComponent(cleanTag)}/verifytoken`, signal, {
+          method: 'POST',
+          body: JSON.stringify({ token }),
+        })
+
+        if (!response.ok) return false
+
+        const payload = await readBoundedJson(response).catch(() => null)
+        return isRecord(payload) && payload.status === 'ok'
       })
-
-      if (!response.ok) return false
-
-      const payload = (await response.json().catch(() => null)) as unknown
-      return isRecord(payload) && payload.status === 'ok'
     },
   }
 }

@@ -56,7 +56,7 @@ export async function migrate(
 
       await client.query('COMMIT')
     } catch (error) {
-      await client.query('ROLLBACK')
+      await client.query('ROLLBACK').catch(() => undefined)
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(`Migration ${version} failed: ${message}`)
     } finally {

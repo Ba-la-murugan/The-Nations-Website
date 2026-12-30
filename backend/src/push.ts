@@ -22,6 +22,9 @@ const RECORD_SIZE = 4096
 const TTL_SECONDS = 24 * 60 * 60
 const MAX_ATTEMPTS = 3
 const SEND_TIMEOUT_MS = 10_000
+const BASE64URL_RE = /^[A-Za-z0-9_-]+={0,2}$/
+const WNS_HOST_RE = /^[a-z0-9-]+\.notify\.windows\.com$/i
+const APPLE_SUBDOMAIN_RE = /^[a-z0-9-]+\.push\.apple\.com$/i
 
 export function base64UrlToBuffer(value: string): Buffer {
   return Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
@@ -29,6 +32,37 @@ export function base64UrlToBuffer(value: string): Buffer {
 
 export function bufferToBase64Url(value: Buffer): string {
   return value.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+// SECURITY T20: only the real browser push services over default HTTPS (443)
+// with no embedded credentials or custom ports are accepted, both when saving a
+// subscription and again before sending an outbound request.
+export function pushEndpointAllowed(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint)
+    if (url.protocol !== 'https:') return false
+    if (url.username !== '' || url.password !== '' || url.port !== '') return false
+    if (url.pathname.length <= 1) return false
+
+    const host = url.hostname.toLowerCase()
+    return (
+      host === 'fcm.googleapis.com' ||
+      host === 'updates.push.services.mozilla.com' ||
+      host === 'push.services.mozilla.com' ||
+      host === 'web.push.apple.com' ||
+      WNS_HOST_RE.test(host) ||
+      APPLE_SUBDOMAIN_RE.test(host)
+    )
+  } catch {
+    return false
+  }
+}
+
+export function isValidPushKeys(p256dh: string, auth: string): boolean {
+  if (!BASE64URL_RE.test(p256dh) || !BASE64URL_RE.test(auth)) return false
+  const deviceKey = base64UrlToBuffer(p256dh)
+  const authSecret = base64UrlToBuffer(auth)
+  return deviceKey.length === 65 && deviceKey[0] === 0x04 && authSecret.length === 16
 }
 
 // The key pair is stored as the browser sees it: the public key as the raw
@@ -149,9 +183,12 @@ export function encryptPayload(
 // S21's text rules: plain text, at most 120 characters, and a link that stays
 // on the site.
 export function pushMessage(body: string, link: string | null): { title: string; body: string; link: string } {
-  // A protocol-relative address (`//evil.test`) also starts with a slash, so
-  // both checks are needed for the link to stay on the site.
-  const safe = link && link.startsWith('/') && !link.startsWith('//') ? link : '/app'
+  // Reject protocol-relative (`//`), backslash (`/\`), and control characters.
+  const safe =
+    // eslint-disable-next-line no-control-regex
+    link && link.startsWith('/') && !link.startsWith('//') && !/[\u0000-\u001f\u007f\\]/.test(link)
+      ? link
+      : '/app'
 
   return {
     title: 'The Nations',
@@ -167,6 +204,10 @@ export async function sendPush(
   fetchImpl: typeof fetch = fetch,
   now: Date = new Date(),
 ): Promise<SendResult> {
+  if (!pushEndpointAllowed(subscription.endpoint)) {
+    return 'gone'
+  }
+
   let body: Buffer
 
   try {
@@ -229,12 +270,23 @@ export async function deliverQueued(
 
   if (!keys) return counts
 
+  // Drop any queued delivery whose browser endpoint has since been reassigned
+  // to a different person so notifications never cross accounts.
+  await pool.query(
+    `DELETE FROM push_deliveries d
+      USING notifications n, push_subscriptions s
+      WHERE d.notification_id = n.id
+        AND d.subscription_id = s.id
+        AND n.person_id <> s.person_id`,
+  )
+
   const queued = await pool.query<DeliveryRow>(
     `SELECT d.notification_id, d.subscription_id, d.attempts, n.body, n.link,
             s.endpoint, s.p256dh, s.auth
        FROM push_deliveries d
        JOIN notifications n ON n.id = d.notification_id
        JOIN push_subscriptions s ON s.id = d.subscription_id
+            AND s.person_id = n.person_id
       WHERE d.done_at IS NULL AND d.attempts < $1
       ORDER BY d.created_at
       LIMIT $2`,

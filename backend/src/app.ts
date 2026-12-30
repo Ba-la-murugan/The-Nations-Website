@@ -14,6 +14,8 @@ import { loadSession } from './auth/viewer.ts'
 import { defaultConfig, type Services } from './services.ts'
 import type { Config } from './config.ts'
 import type { ClashClient } from './clash/client.ts'
+import { FIFTEEN_MINUTES_MS, refreshPersonClashAccounts } from './clash/refresh.ts'
+import { logError, logInfo } from './log.ts'
 import { registerPublicRoutes } from './http/routes-public.ts'
 import { registerAuthRoutes } from './http/routes-auth.ts'
 import { registerMeRoutes } from './http/routes-me.ts'
@@ -35,7 +37,7 @@ export type Env = {
 // Every page and every answer carries these (S17, T-P1-04).
 const SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy':
-    "default-src 'self'; img-src 'self' data: https://cdn.discordapp.com https://lh3.googleusercontent.com https://band.phinf.campmobile.net https://api-assets.clashofclans.com; frame-src https://docs.google.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.discordapp.com https://lh3.googleusercontent.com https://band.phinf.campmobile.net https://api-assets.clashofclans.com; frame-src https://docs.google.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
   'X-Frame-Options': 'DENY',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
@@ -55,18 +57,30 @@ export type AppOptions = {
 }
 
 // The client's address as Dokploy's Traefik passes it on (S17, SECURITY T17).
-// Only Traefik's trusted peers may set the header: the production container
-// publishes no port, so nothing else can reach it (T-P1-04).
+// Prefer X-Real-IP or the rightmost X-Forwarded-For hop appended by Traefik so
+// a client-supplied leftmost X-Forwarded-For header cannot spoof rate-limit keys.
 function clientIp(c: Context<Env>): string {
+  const realIp = c.req.header('x-real-ip')?.trim()
   const forwarded = c.req.header('x-forwarded-for')
-
-  if (!forwarded) return 'unknown'
-
-  return forwarded.split(',')[0]?.trim() || 'unknown'
+  const candidate = realIp || forwarded?.split(',').at(-1)?.trim() || ''
+  const cleaned = candidate.slice(0, 64).replace(/[^a-fA-F0-9.:]/g, '')
+  return cleaned || 'unknown'
 }
 
 function isApi(path: string): boolean {
   return path === '/api' || path.startsWith('/api/')
+}
+
+function isPrivatePath(path: string): boolean {
+  return isApi(path) || path === '/login' || path === '/app' || path.startsWith('/app/')
+}
+
+function needsFreshGameLevel(path: string): boolean {
+  return (
+    path.startsWith('/api/members/') ||
+    path.startsWith('/api/leaders/') ||
+    path.startsWith('/api/reps/')
+  )
 }
 
 function isMutation(method: string): boolean {
@@ -85,12 +99,11 @@ export function handleError<E extends { Variables: { requestId?: string } }>(
     return c.json(errorBody(error.message, requestId, error.reason), error.status as 400)
   }
 
-  console.error(
-    JSON.stringify({
-      requestId,
-      error: error instanceof Error ? error.message : String(error),
-    }),
-  )
+  logError('http.unhandled', error, {
+    requestId,
+    method: c.req.method,
+    path: c.req.path,
+  })
 
   return c.json(errorBody('Something went wrong.', requestId), 500)
 }
@@ -122,20 +135,19 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
 
     // Nothing from the API is kept by the browser or a proxy (S17).
     if (isApi(c.req.path)) c.header('Cache-Control', 'no-store')
+    if (isPrivatePath(c.req.path)) c.header('X-Robots-Tag', 'noindex')
 
     const started = Date.now()
     await next()
 
     // Details stay in the log, without secrets or names (DEC-17, SEC-K).
-    console.log(
-      JSON.stringify({
-        requestId,
-        method: c.req.method,
-        path: c.req.path,
-        status: c.res.status,
-        ms: Date.now() - started,
-      }),
-    )
+    logInfo('http.access', {
+      requestId,
+      method: c.req.method,
+      path: c.req.path,
+      status: c.res.status,
+      ms: Date.now() - started,
+    })
   })
 
   // The session is read on every request, from the site's database (S8).
@@ -144,14 +156,31 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
 
     if (token) {
       try {
-        const session = await loadSession(pool, token, services.now())
+        const now = services.now()
+        let session = await loadSession(pool, token, now)
         if (session) {
+          // S8: before checking access on Members', leader or rep addresses,
+          // refresh linked Clash accounts older than 15 minutes.
+          if (services.clash && needsFreshGameLevel(c.req.path)) {
+            const refreshed = await refreshPersonClashAccounts(
+              pool,
+              services.clash,
+              services.config.homeClanTags,
+              session.viewer.personId,
+              now,
+              FIFTEEN_MINUTES_MS,
+            ).catch(() => 0)
+            if (refreshed > 0) {
+              session = (await loadSession(pool, token, now)) ?? session
+            }
+          }
+
           c.set('viewer', session.viewer)
           // Sliding idle expiry; at most one write an hour (S5).
-          await touchSession(pool, token, services.now())
+          await touchSession(pool, token, now)
         }
       } catch (error) {
-        console.error('session read failed', error instanceof Error ? error.message : error)
+        logError('auth.session_read', error, { requestId: c.get('requestId') })
       }
     }
 
@@ -185,7 +214,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     } catch (error) {
       // A broken counter must not take the API down; the failure is logged.
       if (error instanceof HttpError) throw error
-      console.error('rate limit unavailable', error instanceof Error ? error.message : error)
+      logError('http.rate_limit', error, { requestId: c.get('requestId') })
     }
 
     return next()
@@ -203,7 +232,8 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     try {
       await pool.query('SELECT 1')
       return c.json({ status: 'ok' })
-    } catch {
+    } catch (error) {
+      logError('http.health', error, { requestId: c.get('requestId') })
       return c.json({ status: 'problem' }, 503)
     }
   })
@@ -223,7 +253,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
   // The pages come last, after every /api/ address, so the API always wins
   // (DEC-01, T-P1-04). Without the folder the API still runs, which is what
   // `just dev` needs: Vite serves the pages on the PC (S26).
-  const pagesDir = resolve(options.pagesDir ?? process.env.PAGES_DIR ?? 'public')
+  const pagesDir = resolve(options.pagesDir ?? services.config.pagesDir)
 
   if (options.servePages !== false && existsSync(pagesDir)) {
     const file = serveStatic({ root: pagesDir })

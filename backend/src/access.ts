@@ -32,10 +32,11 @@ export const ACCESS = {
   'GET /api/members/commands': 'member',
 
   'GET /api/auth/:provider/start': 'public',
+  'POST /api/auth/:provider/start': 'public',
   'GET /api/auth/:provider/callback': 'public',
   'POST /api/auth/passkey/start': 'public',
   'POST /api/auth/passkey/finish': 'public',
-  'POST /api/auth/logout': 'logged-in',
+  'POST /api/auth/logout': 'public',
   'POST /api/auth/logout-everywhere': 'logged-in',
 
   'GET /api/me/logins': 'logged-in',

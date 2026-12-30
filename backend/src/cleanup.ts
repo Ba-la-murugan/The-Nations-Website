@@ -9,12 +9,15 @@ export type CleanupCounts = {
   helpPosts: number
   playerMarks: number
   changeRecord: number
+  cache: number
+  notificationEvents: number
 }
 
 // The once-a-day clean-up (DEC-17, S16, S23, S25): expired sessions and login
 // attempts, rate-limit rows older than a day, notifications over 30 days old,
-// closed Help Desk posts over 12 months old, player marks over 90 days old, and
-// change-record rows over 12 months old.
+// closed Help Desk posts over 12 months old, player marks over 90 days old,
+// change-record rows and notification events over 12 months old, and cache
+// entries older than 7 days.
 export async function cleanup(pool: Pool, now: Date = new Date()): Promise<CleanupCounts> {
   const client = await pool.connect()
 
@@ -53,6 +56,14 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
       `DELETE FROM change_record WHERE at < $1::timestamptz - interval '12 months'`,
       [now],
     )
+    const cache = await client.query(
+      `DELETE FROM cache WHERE fetched_at < $1::timestamptz - interval '7 days'`,
+      [now],
+    )
+    const notificationEvents = await client.query(
+      `DELETE FROM notification_events WHERE created_at < $1::timestamptz - interval '12 months'`,
+      [now],
+    )
 
     await client.query('COMMIT')
 
@@ -65,9 +76,11 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
       helpPosts: helpPosts.rowCount ?? 0,
       playerMarks: playerMarks.rowCount ?? 0,
       changeRecord: changeRecord.rowCount ?? 0,
+      cache: cache.rowCount ?? 0,
+      notificationEvents: notificationEvents.rowCount ?? 0,
     }
   } catch (error) {
-    await client.query('ROLLBACK')
+    await client.query('ROLLBACK').catch(() => undefined)
     throw error
   } finally {
     client.release()
