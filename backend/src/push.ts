@@ -22,7 +22,7 @@ const RECORD_SIZE = 4096
 const TTL_SECONDS = 24 * 60 * 60
 const MAX_ATTEMPTS = 3
 const SEND_TIMEOUT_MS = 10_000
-const BASE64URL_RE = /^[A-Za-z0-9_-]+={0,2}$/
+export const BASE64URL_RE = /^[A-Za-z0-9_-]+={0,2}$/
 const WNS_HOST_RE = /^[a-z0-9-]+\.notify\.windows\.com$/i
 const APPLE_SUBDOMAIN_RE = /^[a-z0-9-]+\.push\.apple\.com$/i
 
@@ -68,15 +68,35 @@ export function isValidPushKeys(p256dh: string, auth: string): boolean {
 // The key pair is stored as the browser sees it: the public key as the raw
 // uncompressed point (65 bytes, starting with 0x04) and the private key as the
 // 32-byte scalar, both base64url.
-function vapidPrivateKey(keys: PushKeys) {
+export function vapidPrivateKey(keys: PushKeys) {
+  if (!BASE64URL_RE.test(keys.publicKey)) {
+    throw new Error('PUSH_PUBLIC_KEY is not a valid P-256 public key.')
+  }
+  if (!BASE64URL_RE.test(keys.privateKey)) {
+    throw new Error('PUSH_PRIVATE_KEY is not a valid P-256 private key.')
+  }
+
   const publicKey = base64UrlToBuffer(keys.publicKey)
   const privateKey = base64UrlToBuffer(keys.privateKey)
 
   if (publicKey.length !== 65 || publicKey[0] !== 0x04) {
-    throw new Error('PUSH_PUBLIC_KEY is not a P-256 public key.')
+    throw new Error('PUSH_PUBLIC_KEY is not a valid P-256 public key.')
   }
   if (privateKey.length !== 32) {
-    throw new Error('PUSH_PRIVATE_KEY is not a P-256 private key.')
+    throw new Error('PUSH_PRIVATE_KEY is not a valid P-256 private key.')
+  }
+
+  let derivedPublicKey: Buffer
+  try {
+    const ecdh = createECDH('prime256v1')
+    ecdh.setPrivateKey(privateKey)
+    derivedPublicKey = ecdh.getPublicKey()
+  } catch {
+    throw new Error('PUSH_PRIVATE_KEY is not a valid P-256 private key.')
+  }
+
+  if (!derivedPublicKey.equals(publicKey)) {
+    throw new Error('PUSH_PUBLIC_KEY does not match PUSH_PRIVATE_KEY on P-256.')
   }
 
   return createPrivateKey({

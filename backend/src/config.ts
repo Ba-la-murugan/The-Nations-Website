@@ -1,4 +1,4 @@
-import { base64UrlToBuffer } from './push.ts'
+import { vapidPrivateKey } from './push.ts'
 
 // The settings the server needs. Database addresses and secrets have no
 // defaults: a missing one stops the start instead of letting the site fall back
@@ -109,16 +109,9 @@ function readPushKeys(
     throw new Error('PUSH_PUBLIC_KEY and PUSH_PRIVATE_KEY must both be set together.')
   }
 
-  const pubBytes = base64UrlToBuffer(publicKey)
-  const privBytes = base64UrlToBuffer(privateKey)
-  if (pubBytes.length !== 65 || pubBytes[0] !== 0x04) {
-    throw new Error('PUSH_PUBLIC_KEY is not a valid P-256 public key.')
-  }
-  if (privBytes.length !== 32) {
-    throw new Error('PUSH_PRIVATE_KEY is not a valid P-256 private key.')
-  }
-
   const subject = rawSubject?.trim() || 'mailto:leaders@thenations.gg'
+  vapidPrivateKey({ publicKey, privateKey, subject })
+
   if (!subject.startsWith('mailto:') && !subject.startsWith('https://')) {
     throw new Error('PUSH_SUBJECT must start with mailto: or https://.')
   }

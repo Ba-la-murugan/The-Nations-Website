@@ -13,6 +13,8 @@ import {
 } from '../src/push.ts'
 import { pushEndpointAllowed } from '../src/http/routes-me.ts'
 import { createTestPool, emptyDatabase, truncateAll } from './helpers.ts'
+import { createApp } from '../src/app.ts'
+import { createSession } from '../src/auth/sessions.ts'
 
 const NOW = new Date('2026-12-01T12:00:00.000Z')
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc'
@@ -397,5 +399,62 @@ describe('the delivery queue', () => {
     )
     expect(result).toBe('gone')
     expect(fake).not.toHaveBeenCalled()
+  })
+
+  test('push subscription cap uses hit() so delete + re-add cannot bypass 10/day, and upsert resets failures', async () => {
+    const token = await createSession(pool, 'person-1', 'discord', true)
+    const cookie = `__Host-tn_session=${token}`
+    const app = createApp(pool, { servePages: false, now: () => NOW })
+
+    // Give existing sub-1 prior failures, then re-subscribe the same endpoint and verify failures resets to 0.
+    await pool.query("UPDATE push_subscriptions SET failures = 3 WHERE id = 'sub-1'")
+    const authSecret = bufferToBase64Url(randomBytes(16))
+
+    const upsertRes = await app.request('/api/push/subscriptions', {
+      method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        endpoint: ENDPOINT,
+        keys: { p256dh: device.publicKey, auth: authSecret },
+      }),
+    })
+    expect(upsertRes.status).toBe(200)
+
+    const resetRow = await pool.query<{ failures: number }>(
+      "SELECT failures FROM push_subscriptions WHERE id = 'sub-1'",
+    )
+    expect(resetRow.rows[0]?.failures).toBe(0)
+
+    // Delete + re-add 9 more times (total 10 allowed today).
+    for (let i = 2; i <= 10; i += 1) {
+      const ep = `https://fcm.googleapis.com/fcm/send/device-${i}`
+      const add = await app.request('/api/push/subscriptions', {
+        method: 'POST',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint: ep,
+          keys: { p256dh: device.publicKey, auth: authSecret },
+        }),
+      })
+      expect(add.status).toBe(200)
+
+      const del = await app.request('/api/push/subscriptions', {
+        method: 'DELETE',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: ep }),
+      })
+      expect(del.status).toBe(200)
+    }
+
+    // Even though only 1 subscription row remains, the 11th registration today is blocked with 429.
+    const eleventh = await app.request('/api/push/subscriptions', {
+      method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/device-11',
+        keys: { p256dh: device.publicKey, auth: authSecret },
+      }),
+    })
+    expect(eleventh.status).toBe(429)
   })
 })

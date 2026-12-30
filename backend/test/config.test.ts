@@ -98,6 +98,55 @@ test('refuses half-configured OAuth or Push key pairs, invalid VAPID keys, and o
   const ecdh = createECDH('prime256v1')
   const pub = bufferToBase64Url(ecdh.generateKeys())
   const priv = bufferToBase64Url(ecdh.getPrivateKey())
+
+  const otherEcdh = createECDH('prime256v1')
+  const otherPub = bufferToBase64Url(otherEcdh.generateKeys())
+
+  // Non-base64url characters are rejected even if byte length would otherwise decode.
+  expect(() =>
+    readConfig({
+      DATABASE_URL: database,
+      PUSH_PUBLIC_KEY: `${pub.slice(0, -1)}!`,
+      PUSH_PRIVATE_KEY: priv,
+    }),
+  ).toThrow(/PUSH_PUBLIC_KEY/)
+
+  expect(() =>
+    readConfig({
+      DATABASE_URL: database,
+      PUSH_PUBLIC_KEY: pub,
+      PUSH_PRIVATE_KEY: `${priv.slice(0, -1)}+`,
+    }),
+  ).toThrow(/PUSH_PRIVATE_KEY/)
+
+  // Off-curve 65-byte point (0x04 + 64 zeros) and all-zero scalar are rejected.
+  const zeroPoint = Buffer.alloc(65)
+  zeroPoint[0] = 0x04
+  expect(() =>
+    readConfig({
+      DATABASE_URL: database,
+      PUSH_PUBLIC_KEY: bufferToBase64Url(zeroPoint),
+      PUSH_PRIVATE_KEY: priv,
+    }),
+  ).toThrow(/P-256/)
+
+  expect(() =>
+    readConfig({
+      DATABASE_URL: database,
+      PUSH_PUBLIC_KEY: pub,
+      PUSH_PRIVATE_KEY: bufferToBase64Url(Buffer.alloc(32)),
+    }),
+  ).toThrow(/PUSH_PRIVATE_KEY/)
+
+  // Valid but mismatched P-256 public and private keys are rejected.
+  expect(() =>
+    readConfig({
+      DATABASE_URL: database,
+      PUSH_PUBLIC_KEY: otherPub,
+      PUSH_PRIVATE_KEY: priv,
+    }),
+  ).toThrow(/does not match/)
+
   const valid = readConfig({
     DATABASE_URL: database,
     PUSH_PUBLIC_KEY: pub,

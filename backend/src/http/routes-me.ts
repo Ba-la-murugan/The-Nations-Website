@@ -653,18 +653,19 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
       throw new HttpError(400, 'Those push encryption keys are not valid.')
     }
 
+    const limited = await hit(
+      pool,
+      `push:${viewer.personId}`,
+      { limit: 10, windowMs: 24 * 60 * 60 * 1000 },
+      services.now(),
+    )
+    if (!limited.allowed) {
+      throw new HttpError(429, 'Too many devices today.')
+    }
+
     await withTransaction(pool, async (client) => {
       const scoped = forPerson(client, viewer.personId)
       await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
-
-      const today = await scoped.query<{ count: string }>(
-        `SELECT count(*)::text AS count FROM push_subscriptions
-          WHERE person_id = $1 AND created_at > now() - interval '1 day'`,
-      )
-
-      if (Number(today.rows[0]?.count ?? 0) >= 10) {
-        throw new HttpError(429, 'Too many devices today.')
-      }
 
       const upserted = await client.query<{ id: string }>(
         `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
@@ -672,7 +673,8 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
          ON CONFLICT (endpoint) DO UPDATE SET
            person_id = EXCLUDED.person_id,
            p256dh = EXCLUDED.p256dh,
-           auth = EXCLUDED.auth
+           auth = EXCLUDED.auth,
+           failures = 0
          RETURNING id`,
         [randomUUID(), viewer.personId, body.endpoint, body.keys.p256dh, body.keys.auth],
       )
