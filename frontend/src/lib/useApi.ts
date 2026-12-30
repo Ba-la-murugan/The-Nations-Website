@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiFailure } from './api'
+import { api, ApiFailure, isAbortError } from './api'
 
 export type QueryState<T> = {
   data: T | null
@@ -35,17 +35,17 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): QueryState
 
     api<T>(path, { signal: controller.signal })
       .then((result) => {
-        if (!mounted.current) return
+        if (!mounted.current || controller.signal.aborted) return
         setData(result)
         setError(null)
       })
       .catch((caught) => {
-        if (caught instanceof DOMException && caught.name === 'AbortError') return
-        if (!mounted.current) return
+        if (!mounted.current || isAbortError(caught, controller.signal)) return
         setError(caught instanceof ApiFailure ? caught : new ApiFailure('Something went wrong.', 0))
       })
       .finally(() => {
-        if (mounted.current) setLoading(false)
+        if (!mounted.current || controller.signal.aborted) return
+        setLoading(false)
       })
 
     return () => controller.abort()

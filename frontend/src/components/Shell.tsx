@@ -96,6 +96,7 @@ export function Header() {
   const [open, setOpen] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null)
   const inWorkspace = isWorkspacePath(pathname)
 
   async function logout() {
@@ -176,12 +177,13 @@ export function Header() {
                   className="user-chip top-bar__wide"
                   title="Open profile"
                 >
-                  {viewer.pictureUrl ? (
+                  {viewer.pictureUrl && viewer.pictureUrl !== failedAvatarUrl ? (
                     <img
                       src={viewer.pictureUrl}
                       alt=""
                       className="avatar-sm avatar-sm--img"
                       referrerPolicy="no-referrer"
+                      onError={() => setFailedAvatarUrl(viewer.pictureUrl)}
                     />
                   ) : (
                     <span className="avatar-sm" aria-hidden="true">

@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiFailure, api } from './api'
+import { ApiFailure, api, isAbortError } from './api'
 
 // GET /api/me (S19). It answers for a visitor too, so the shell always knows
 // whether to show "Log in" or "Dashboard".
@@ -52,27 +52,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    const controller = new AbortController()
     setLoading(true)
-    api<Viewer>('/api/me')
+
+    api<Viewer>('/api/me', { signal: controller.signal })
       .then((result) => {
-        if (!mounted.current) return
+        if (!mounted.current || controller.signal.aborted) return
         setViewer(result)
         setError(null)
       })
       .catch((caught) => {
-        if (!mounted.current) return
+        if (!mounted.current || isAbortError(caught, controller.signal)) return
         setError(caught instanceof ApiFailure ? caught : new ApiFailure('Something went wrong.', 0))
         setViewer(VISITOR)
       })
       .finally(() => {
-        if (mounted.current) setLoading(false)
+        if (!mounted.current || controller.signal.aborted) return
+        setLoading(false)
       })
+
+    return () => controller.abort()
   }, [nonce])
 
+  const reload = useCallback(() => setNonce((value) => value + 1), [])
+
   return (
-    <SessionContext.Provider
-      value={{ viewer, loading, error, reload: () => setNonce((value) => value + 1) }}
-    >
+    <SessionContext.Provider value={{ viewer, loading, error, reload }}>
       {children}
     </SessionContext.Provider>
   )

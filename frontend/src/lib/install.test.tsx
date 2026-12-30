@@ -55,6 +55,7 @@ describe('the service worker', () => {
   test('installs the offline page and the icons, and removes an older release', () => {
     expect(serviceWorker).toContain("self.addEventListener('install'")
     expect(serviceWorker).toContain("'/offline.html'")
+    expect(serviceWorker).toContain("'/offline.css'")
     expect(serviceWorker).toContain('/icons/icon-192.svg')
     expect(serviceWorker).toContain('caches.delete')
     expect(serviceWorker).toContain('self.skipWaiting()')
@@ -74,13 +75,109 @@ describe('the service worker', () => {
     expect(serviceWorker).toContain("caches.match('/offline.html')")
   })
 
-  test('shows a push notification and opens its page when tapped', () => {
-    expect(serviceWorker).toContain("self.addEventListener('push'")
-    expect(serviceWorker).toContain('showNotification')
-    expect(serviceWorker).toContain("self.addEventListener('notificationclick'")
-    expect(serviceWorker).toContain('openWindow')
-    // A protocol-relative link is not one of the site's own pages.
-    expect(serviceWorker).toContain("!payload.link.startsWith('//')")
+  test('shows a push notification and opens only safe same-origin pages when tapped', async () => {
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>()
+    const shown: Array<{ title: string; options: { body: string; data: { link: string } } }> = []
+    const opened: string[] = []
+
+    const selfMock = {
+      location: new URL('https://thenations.justvolpe.dev/sw.js'),
+      skipWaiting: () => Promise.resolve(),
+      clients: {
+        claim: () => Promise.resolve(),
+        matchAll: () => Promise.resolve([]),
+        openWindow: (url: string) => {
+          opened.push(url)
+          return Promise.resolve()
+        },
+      },
+      registration: {
+        showNotification: (
+          title: string,
+          options: { body: string; data: { link: string } },
+        ) => {
+          shown.push({ title, options })
+          return Promise.resolve()
+        },
+      },
+      addEventListener: (type: string, handler: (event: Record<string, unknown>) => void) => {
+        listeners.set(type, handler)
+      },
+    }
+
+    const runSw = Function('self', 'caches', 'fetch', serviceWorker) as (
+      selfArg: unknown,
+      cachesArg: unknown,
+      fetchArg: unknown,
+    ) => void
+    runSw(
+      selfMock,
+      {
+        open: () => Promise.resolve(),
+        keys: () => Promise.resolve([]),
+        match: () => Promise.resolve(null),
+      },
+      () => Promise.reject(new Error('offline')),
+    )
+
+    const pushHandler = listeners.get('push')
+    const clickHandler = listeners.get('notificationclick')
+    expect(pushHandler).toBeTypeOf('function')
+    expect(clickHandler).toBeTypeOf('function')
+
+    const firePush = async (rawData: { json: () => unknown; text: () => string }) => {
+      let pending: Promise<unknown> = Promise.resolve()
+      pushHandler!({
+        data: rawData,
+        waitUntil: (p: Promise<unknown>) => {
+          pending = p
+        },
+      })
+      await pending
+      return shown[shown.length - 1]!
+    }
+
+    const safePush = await firePush({
+      json: () => ({ title: 'Help Desk', body: 'New reply', link: '/app/help/42?tab=1#top' }),
+      text: () => '',
+    })
+    expect(safePush.options.data.link).toBe('/app/help/42?tab=1#top')
+
+    for (const unsafeLink of [
+      '//evil.test/phish',
+      '/\\evil.test/phish',
+      'https://evil.test/phish',
+      'javascript:alert(1)',
+      '/app\u0000/bad',
+      '',
+    ]) {
+      const blocked = await firePush({
+        json: () => ({ title: 'Alert', body: 'Tap', link: unsafeLink }),
+        text: () => '',
+      })
+      expect(blocked.options.data.link).toBe('/app')
+
+      let clickPending: Promise<unknown> = Promise.resolve()
+      clickHandler!({
+        notification: { close: () => {}, data: { link: unsafeLink } },
+        waitUntil: (p: Promise<unknown>) => {
+          clickPending = p
+        },
+      })
+      await clickPending
+      expect(opened[opened.length - 1]).toBe('/app')
+    }
+
+    // Malformed non-JSON push payloads fall back cleanly instead of throwing.
+    const fallbackPush = await firePush({
+      json: () => {
+        throw new SyntaxError('invalid json')
+      },
+      text: () => 'Plain text alert',
+    })
+    expect(fallbackPush.title).toBe('The Nations')
+    expect(fallbackPush.options.body).toBe('Plain text alert')
+    expect(fallbackPush.options.data.link).toBe('/app')
   })
 })
 

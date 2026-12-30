@@ -17,6 +17,7 @@ import {
   Swords,
   Users,
 } from 'lucide-react'
+import { safeHttpsUrl } from '../lib/format'
 import { useSession } from '../lib/session'
 import { useApi } from '../lib/useApi'
 
@@ -90,13 +91,14 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
 
 function ExternalItem({ item, collapsed }: { item: Item; collapsed: boolean }) {
   const { data } = useApi<{ url: string | null }>(item.external ?? null)
-  if (!data?.url) return null
+  const href = safeHttpsUrl(data?.url)
+  if (!href) return null
   const Icon = item.icon
 
   return (
     <a
       className="workspace-nav-link"
-      href={data.url}
+      href={href}
       rel="noopener noreferrer"
       target="_blank"
       title={item.label}

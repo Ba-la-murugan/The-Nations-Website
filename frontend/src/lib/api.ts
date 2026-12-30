@@ -29,6 +29,11 @@ type RequestOptions = {
   signal?: AbortSignal
 }
 
+export function isAbortError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true
+  return error instanceof Error && error.name === 'AbortError'
+}
+
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
 
@@ -45,17 +50,20 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       signal: options.signal,
     })
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (isAbortError(error, options.signal)) throw error
     throw new ApiFailure('The server could not be reached. Check your connection.', 0)
   }
 
   if (response.status === 204) return undefined as T
 
   let payload: unknown = null
+  let jsonOk = false
 
   try {
     payload = await response.json()
-  } catch {
+    jsonOk = true
+  } catch (error) {
+    if (isAbortError(error, options.signal)) throw error
     // A non-JSON answer is a broken server, not a reason to leak detail.
   }
 
@@ -67,6 +75,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       typeof body.requestId === 'string' ? body.requestId : undefined,
       typeof body.reason === 'string' ? body.reason : undefined,
     )
+  }
+
+  if (!jsonOk) {
+    throw new ApiFailure('The server sent an invalid answer.', response.status)
   }
 
   return payload as T

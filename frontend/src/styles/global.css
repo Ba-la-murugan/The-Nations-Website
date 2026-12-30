@@ -39,6 +39,11 @@
   box-sizing: border-box;
 }
 
+.noscript-msg {
+  padding: 2rem;
+  font-family: system-ui, sans-serif;
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--top-bar) + var(--space-4));

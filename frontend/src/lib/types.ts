@@ -85,6 +85,7 @@ export type HelpPostSummary = {
 
 export type HelpPost = HelpPostSummary & {
   writer: { id: string; name: string | null; pictureUrl: string | null }
+  canEdit?: boolean
   level?: string
   accounts?: { tag: string; name: string | null }[]
   comments: HelpComment[]

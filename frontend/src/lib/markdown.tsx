@@ -4,11 +4,22 @@ import type { ReactNode } from 'react'
 // HTML string: every node is a React element, so raw HTML in the text shows as
 // text. Only http(s) links become links; pictures become links, never images.
 
-const LINK_SCHEME = /^https?:\/\//i
-
 function safeHref(target: string): string | null {
   const value = target.trim()
-  return LINK_SCHEME.test(value) ? value : null
+  // eslint-disable-next-line no-control-regex
+  if (!value || /[\u0000-\u001f\u007f]/.test(value)) return null
+  try {
+    const parsed = new URL(value)
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+      return null
+    }
+    if (parsed.username || parsed.password || /["'<>`\s\\]/.test(parsed.hostname)) {
+      return null
+    }
+    return parsed.toString()
+  } catch {
+    return null
+  }
 }
 
 function inline(text: string, keyPrefix = 'i'): ReactNode[] {

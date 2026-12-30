@@ -108,3 +108,27 @@ export function percent(numerator: number, denominator: number): number {
   if (denominator <= 0) return 0
   return Math.min(100, Math.round((numerator / denominator) * 1000) / 10)
 }
+
+export function safeHttpsUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  // eslint-disable-next-line no-control-regex
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null
+    if (parsed.username || parsed.password || /["'<>`\s\\]/.test(parsed.hostname)) return null
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
+
+export function safeInternalPath(raw: string | null | undefined, fallback = '/app'): string {
+  if (!raw) return fallback
+  if (raw.length > 300) return fallback
+  if (!raw.startsWith('/') || raw.startsWith('//')) return fallback
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\\]/.test(raw)) return fallback
+  return raw
+}
