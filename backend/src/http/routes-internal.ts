@@ -1,6 +1,7 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import type { Env } from '../app.ts'
+import { withTransaction } from '../db.ts'
 import { defineRoute } from './routes.ts'
 import { readJson } from './body.ts'
 import { HttpError } from './errors.ts'
@@ -99,22 +100,14 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
       }),
     )
 
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
+    await withTransaction(pool, async (client) => {
       await client.query('DELETE FROM cwl_guide')
       for (const row of body.rule) {
         for (const level of [...new Set(row.levels)]) {
           await client.query('INSERT INTO cwl_guide (league, town_hall) VALUES ($1, $2)', [row.league, level])
         }
       }
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
 
     return c.json({ ok: true })
   })

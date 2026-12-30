@@ -1,6 +1,7 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import type { Env } from '../app.ts'
+import { withTransaction } from '../db.ts'
 import { defineRoute } from './routes.ts'
 import { readJson } from './body.ts'
 import { HttpError } from './errors.ts'
@@ -141,9 +142,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     )
     if (!limited.allowed) throw new HttpError(429, 'Too many roster locks this hour.')
 
-    const client = await pool.connect()
-
-    try {      await client.query('BEGIN')
+    await withTransaction(pool, async (client) => {
       await client.query('DELETE FROM roster_players WHERE clan_tag = $1', [tag])
       for (const member of members.members) {
         await client.query(
@@ -156,13 +155,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
          ON CONFLICT (clan_tag) DO UPDATE SET locked_at = now(), locked_by = EXCLUDED.locked_by`,
         [tag, viewer.personId],
       )
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
 
     await record(pool, viewer.personId, 'roster.lock', tag)
     return c.json({ ok: true, size: members.members.length })
@@ -190,9 +183,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
         continue
       }
 
-      const client = await pool.connect()
-      try {
-        await client.query('BEGIN')
+      await withTransaction(pool, async (client) => {
         await client.query('DELETE FROM roster_players WHERE clan_tag = $1', [tag])
         for (const member of members.members) {
           await client.query(
@@ -205,14 +196,8 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
            ON CONFLICT (clan_tag) DO UPDATE SET locked_at = now(), locked_by = EXCLUDED.locked_by`,
           [tag, viewer.personId],
         )
-        await client.query('COMMIT')
-        locked += 1
-      } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined)
-        throw error
-      } finally {
-        client.release()
-      }
+      })
+      locked += 1
     }
 
     await record(pool, viewer.personId, 'roster.lock-all', null)

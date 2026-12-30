@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import type { Pool } from 'pg'
+import { withTransaction } from './db.ts'
 
 // `backend/migrations/` in the repository; `/app/migrations` in both images.
 const defaultFolder = new URL('../migrations/', import.meta.url)
@@ -37,30 +38,26 @@ export async function migrate(
     if (applied.has(version)) continue
 
     const sql = await readFile(new URL(file, folder), 'utf8')
-    const client = await pool.connect()
 
     try {
-      await client.query('BEGIN')
-      // Serializes two containers that start at the same moment (rollback overlap).
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockName])
+      await withTransaction(pool, async (client) => {
+        await client.query("SET LOCAL statement_timeout = '60s'")
+        // Serializes two containers that start at the same moment (rollback overlap).
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockName])
 
-      const already = await client.query('SELECT 1 FROM schema_migrations WHERE version = $1', [
-        version,
-      ])
+        const already = await client.query('SELECT 1 FROM schema_migrations WHERE version = $1', [
+          version,
+        ])
 
-      if (already.rowCount === 0) {
-        await client.query(sql)
-        await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [version])
-        done.push(version)
-      }
-
-      await client.query('COMMIT')
+        if (already.rowCount === 0) {
+          await client.query(sql)
+          await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [version])
+          done.push(version)
+        }
+      })
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(`Migration ${version} failed: ${message}`)
-    } finally {
-      client.release()
     }
   }
 

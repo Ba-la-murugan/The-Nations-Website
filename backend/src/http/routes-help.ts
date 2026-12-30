@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import type { Pool } from 'pg'
 import type { Env } from '../app.ts'
-import { forPerson } from '../db.ts'
+import { forPerson, withTransaction } from '../db.ts'
 import { defineRoute } from './routes.ts'
 import { readJson } from './body.ts'
 import { HttpError } from './errors.ts'
@@ -131,11 +131,7 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
     const body = await readJson(c, bodySchema, 64 * 1024)
     const textBody = cleanRequiredPlainText(body.body, 10_000, 'body')
     const id = randomUUID()
-    let number = ''
-
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
+    const number = await withTransaction(pool, async (client) => {
       const scoped = forPerson(client, viewer.personId)
       await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
@@ -161,14 +157,8 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
         'INSERT INTO help_posts (person_id, id, body) VALUES ($1, $2, $3) RETURNING number::text AS number',
         [id, textBody],
       )
-      number = result.rows[0].number
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+      return result.rows[0].number
+    })
 
     await notifyAdmins(pool, number)
     await record(pool, viewer.personId, 'help.post', number)
