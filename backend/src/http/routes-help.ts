@@ -268,13 +268,13 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
     const viewer = c.get('viewer')!
     const admin = isAdminLevel(viewer)
     const number = postNumberParam(c, 'number')
+    const body = await readJson(c, bodySchema, 64 * 1024)
+    const textBody = cleanRequiredPlainText(body.body, 10_000, 'body')
+
     const post = await postByNumberForViewer(pool, number, viewer.personId, admin)
     if (!post) {
       throw new HttpError(404, 'Not found.')
     }
-
-    const body = await readJson(c, bodySchema, 64 * 1024)
-    const textBody = cleanRequiredPlainText(body.body, 10_000, 'body')
 
     const limited = await hit(
       pool,
