@@ -132,6 +132,16 @@ export function Header() {
       <header className={`top-bar${inWorkspace ? ' top-bar--workspace' : ''}`}>
         <div className="top-bar__inner">
           <div className="top-bar__left">
+            <button
+              type="button"
+              className="icon-button menu-button"
+              aria-expanded={open}
+              aria-controls="mobile-nav"
+              aria-label={open ? 'Close the menu' : 'Open the menu'}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+            </button>
             <Link to="/" className="brand" aria-label="The Nations, home">
               <span className="brand__mark">
                 <BrandMark />
@@ -213,16 +223,6 @@ export function Header() {
               </>
             )}
 
-            <button
-              type="button"
-              className="icon-button menu-button"
-              aria-expanded={open}
-              aria-controls="mobile-nav"
-              aria-label={open ? 'Close the menu' : 'Open the menu'}
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
-            </button>
           </div>
         </div>
       </header>
