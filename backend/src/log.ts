@@ -30,11 +30,28 @@ export function sanitizeLogText(raw: string, max = 300): string {
   return cleaned.trim().slice(0, max)
 }
 
-export function safeErrorInfo(error: unknown): {
-  errorName: string
-  errorCode?: string
-  message: string
-} {
+// PostgreSQL SQLSTATE codes are 5 characters starting with two digits or the
+// standard non-numeric classes F0, HV, P0, or XX (never POSIX E* codes).
+const PG_SQLSTATE_RE = /^(?:[0-9]{2}|F0|HV|P0|XX)[0-9A-Z]{3}$/
+
+export type SafeErrorInfo =
+  | { code: string; constraint?: string }
+  | { errorName: string; errorCode?: string; message: string }
+
+export function safeErrorInfo(error: unknown): SafeErrorInfo {
+  if (typeof error === 'object' && error !== null) {
+    const pgCode = (error as { code?: unknown }).code
+    if (typeof pgCode === 'string' && PG_SQLSTATE_RE.test(pgCode)) {
+      const constraint = (error as { constraint?: unknown }).constraint
+      return {
+        code: pgCode,
+        ...(typeof constraint === 'string' && constraint.length > 0
+          ? { constraint: sanitizeLogText(constraint, 120) }
+          : {}),
+      }
+    }
+  }
+
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code
     return {

@@ -54,3 +54,38 @@ test('safeErrorInfo sanitizes error name, code, and message', () => {
     message: 'GET https://discord.com/[REDACTED] failed with __Host-tn_session=[REDACTED]',
   })
 })
+
+test('safeErrorInfo redacts PostgreSQL error message and detail, keeping only SQLSTATE code and constraint', () => {
+  const uniqueViolation = Object.assign(
+    new Error('duplicate key value violates unique constraint "logins_pkey"'),
+    {
+      code: '23505',
+      constraint: 'logins_pkey',
+      detail: 'Key (provider, provider_user_id)=(discord, 999888777) already exists.',
+    },
+  )
+  expect(safeErrorInfo(uniqueViolation)).toEqual({
+    code: '23505',
+    constraint: 'logins_pkey',
+  })
+
+  const badEncoding = Object.assign(
+    new Error('invalid byte sequence for encoding "UTF8": #QPGPQ0RP'),
+    { code: '22021' },
+  )
+  expect(safeErrorInfo(badEncoding)).toEqual({ code: '22021' })
+
+  const plpgsqlErr = Object.assign(new Error('sensitive trigger detail #QPGPQ0RP'), {
+    code: 'P0001',
+    constraint: 'custom_check',
+  })
+  expect(safeErrorInfo(plpgsqlErr)).toEqual({ code: 'P0001', constraint: 'custom_check' })
+
+  // 5-letter Node POSIX error codes such as EPERM are not Postgres SQLSTATEs.
+  const posixErr = Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+  expect(safeErrorInfo(posixErr)).toEqual({
+    errorName: 'Error',
+    errorCode: 'EPERM',
+    message: 'operation not permitted',
+  })
+})
