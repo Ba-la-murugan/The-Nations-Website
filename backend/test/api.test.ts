@@ -16,12 +16,16 @@ function brokenPool(): Pool {
   } as unknown as Pool
 }
 
-test('every answer carries the request ID', async () => {
+test('every answer carries the request ID and private paths set X-Robots-Tag noindex', async () => {
   const app = createApp(workingPool())
   const response = await app.request('/api/live')
 
   expect(response.status).toBe(200)
   expect(response.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/)
+  expect(response.headers.get('x-robots-tag')).toBe('noindex')
+
+  const loginPage = await app.request('/login')
+  expect(loginPage.headers.get('x-robots-tag')).toBe('noindex')
 })
 
 test('an address that is not known answers 404 with the request ID, not 401', async () => {
@@ -44,7 +48,6 @@ test('an address with no level in the table does not load at all', () => {
 
 test('a members address answers 401 without a session', async () => {
   const app = createApp(workingPool())
-  defineRoute(app, 'GET', '/api/members/board', (c) => c.json({ ok: true }))
 
   const response = await app.request('/api/members/board')
   const payload = (await response.json()) as { error: string; requestId: string }
@@ -78,6 +81,25 @@ test('/api/health says ok when the database answers', async () => {
   expect(await response.json()).toEqual({ status: 'ok' })
 })
 
+test('rate-limit IP extraction uses the rightmost proxy hop rather than spoofed leftmost X-Forwarded-For', async () => {
+  const seenKeys: string[] = []
+  const spyPool = {
+    query: async (_sql: string, params?: unknown[]) => {
+      if (Array.isArray(params) && typeof params[0] === 'string') {
+        seenKeys.push(params[0])
+      }
+      return { rows: [{ count: 1 }] }
+    },
+  } as unknown as Pool
+
+  const app = createApp(spyPool)
+  await app.request('/api/me', {
+    headers: { 'X-Forwarded-For': '198.51.100.99, 203.0.113.7' },
+  })
+  expect(seenKeys).toContain('ip:203.0.113.7')
+  expect(seenKeys).not.toContain('ip:198.51.100.99')
+})
+
 test('the access table lists every level S19 names, and nothing else', () => {
   const levels = new Set(Object.values(ACCESS))
 
@@ -90,7 +112,11 @@ test('the access table lists every level S19 names, and nothing else', () => {
     'public',
     'rep',
   ])
-  expect(Object.keys(ACCESS).every((key) => key.startsWith('GET /api/') || /^(POST|PUT|DELETE) \/api\//.test(key))).toBe(true)
+  expect(
+    Object.keys(ACCESS).every(
+      (key) => key.startsWith('GET /api/') || /^(POST|PUT|DELETE) \/api\//.test(key),
+    ),
+  ).toBe(true)
 })
 
 test('the one access check: public always, members need a level, admin sees all', () => {

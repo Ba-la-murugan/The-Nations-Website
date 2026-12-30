@@ -36,6 +36,30 @@ test('refuses a body over the limit before reading it', async () => {
   expect(response.status).toBe(413)
 })
 
+test('aborts a streamed body without Content-Length as soon as it exceeds maxBytes', async () => {
+  let chunksPulled = 0
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      chunksPulled += 1
+      if (chunksPulled > 10) {
+        controller.close()
+        return
+      }
+      controller.enqueue(new TextEncoder().encode('x'.repeat(1024)))
+    },
+  })
+
+  const response = await build(2048).request('/thing', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: stream,
+    duplex: 'half',
+  } as RequestInit)
+
+  expect(response.status).toBe(413)
+  expect(chunksPulled).toBeLessThanOrEqual(4)
+})
+
 test('refuses a declared length over the limit', async () => {
   const response = await build(10).request('/thing', {
     method: 'POST',
@@ -66,7 +90,7 @@ test('refuses broken JSON', async () => {
   expect(response.status).toBe(400)
 })
 
-test('refuses an unknown field with a plain message', async () => {
+test('refuses an unknown field and prototype keys with 400', async () => {
   const response = await build().request('/thing', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -74,7 +98,19 @@ test('refuses an unknown field with a plain message', async () => {
   })
 
   const payload = (await response.json()) as { error: string }
-
   expect(response.status).toBe(400)
   expect(payload.error).toMatch(/unknown field: admin/)
+
+  for (const raw of [
+    '{"name":"Ada","__proto__":{"admin":true}}',
+    '{"name":"Ada","constructor":{"prototype":{"admin":true}}}',
+    '{"name":"Ada","toString":"x"}',
+  ]) {
+    const res = await build().request('/thing', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: raw,
+    })
+    expect(res.status).toBe(400)
+  }
 })

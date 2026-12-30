@@ -4,9 +4,11 @@ import type { Pool } from 'pg'
 import { createApp } from '../src/app.ts'
 import { migrate } from '../src/migrations.ts'
 import { createSession } from '../src/auth/sessions.ts'
+import { SMALL_BODY } from '../src/http/body.ts'
 import { createTestPool, emptyDatabase, truncateAll } from './helpers.ts'
 
 const ORIGIN = 'https://thenations.test'
+const NOW = new Date('2026-12-22T12:00:00.000Z')
 
 let pool: Pool
 
@@ -24,7 +26,7 @@ afterAll(async () => {
   await pool.end()
 })
 
-function makeApp(now: Date = new Date()) {
+function makeApp(now: Date = NOW) {
   return createApp(pool, {
     servePages: false,
     config: { publicUrl: ORIGIN },
@@ -34,7 +36,7 @@ function makeApp(now: Date = new Date()) {
 
 function cookieValue(setCookie: string | null, name: string): string | null {
   if (!setCookie) return null
-  const match = new RegExp(`${name}=([^;]+)`).exec(setCookie)
+  const match = new RegExp(`${name}=([^;,]+)`).exec(setCookie)
   return match ? match[1] : null
 }
 
@@ -72,6 +74,15 @@ test('unauthenticated requests to personal passkey endpoints are rejected with 4
   ).toBe(401)
   expect(
     (
+      await app.request('/api/me/passkeys/register/finish', {
+        method: 'POST',
+        headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ response: { id: 'x' } }),
+      })
+    ).status,
+  ).toBe(401)
+  expect(
+    (
       await app.request('/api/me/passkeys/some-id', {
         method: 'DELETE',
         headers: { Origin: ORIGIN },
@@ -81,13 +92,12 @@ test('unauthenticated requests to personal passkey endpoints are rejected with 4
 })
 
 test('passkey registration start requires a recent login and rejects unknown fields', async () => {
-  const now = new Date('2026-12-22T12:00:00.000Z')
-  const stale = new Date(now.getTime() - 20 * 60 * 1000)
+  const stale = new Date(NOW.getTime() - 20 * 60 * 1000)
   const personId = await seedPerson('Ada', { withGoogle: true })
   const staleToken = await createSession(pool, personId, 'google', false, stale)
-  const freshToken = await createSession(pool, personId, 'google', false, now)
+  const freshToken = await createSession(pool, personId, 'google', false, NOW)
 
-  const app = makeApp(now)
+  const app = makeApp(NOW)
 
   const staleRes = await app.request('/api/me/passkeys/register/start', {
     method: 'POST',
@@ -130,10 +140,121 @@ test('passkey registration start requires a recent login and rejects unknown fie
   expect(body.options.challenge).toBeTruthy()
 })
 
+test('passkey finish endpoints enforce Content-Type 415, 16 KB body cap 413, and strict unknown-key rejection 400', async () => {
+  const userA = await seedPerson('Ada', { withGoogle: true })
+  const userB = await seedPerson('Bob', { withGoogle: true })
+  const sessionA = await createSession(pool, userA, 'google', false, NOW)
+  const sessionB = await createSession(pool, userB, 'google', false, NOW)
+  const app = makeApp(NOW)
+
+  // 1. Login finish body enforcement
+  expect(
+    (
+      await app.request('/api/auth/passkey/finish', {
+        method: 'POST',
+        headers: { Origin: ORIGIN, 'Content-Type': 'text/plain' },
+        body: '{"response":{"id":"x"}}',
+      })
+    ).status,
+  ).toBe(415)
+
+  expect(
+    (
+      await app.request('/api/auth/passkey/finish', {
+        method: 'POST',
+        headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ response: { id: 'x'.repeat(SMALL_BODY) } }),
+      })
+    ).status,
+  ).toBe(413)
+
+  expect(
+    (
+      await app.request('/api/auth/passkey/finish', {
+        method: 'POST',
+        headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ response: { id: 'x' }, role: 'owner' }),
+      })
+    ).status,
+  ).toBe(400)
+
+  // 2. Registration finish body enforcement + cross-user challenge cookie rejection
+  expect(
+    (
+      await app.request('/api/me/passkeys/register/finish', {
+        method: 'POST',
+        headers: {
+          Origin: ORIGIN,
+          Cookie: `__Host-tn_session=${sessionA}`,
+          'Content-Type': 'text/plain',
+        },
+        body: '{"response":{"id":"x"}}',
+      })
+    ).status,
+  ).toBe(415)
+
+  expect(
+    (
+      await app.request('/api/me/passkeys/register/finish', {
+        method: 'POST',
+        headers: {
+          Origin: ORIGIN,
+          Cookie: `__Host-tn_session=${sessionA}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ response: { id: 'x'.repeat(SMALL_BODY) } }),
+      })
+    ).status,
+  ).toBe(413)
+
+  expect(
+    (
+      await app.request('/api/me/passkeys/register/finish', {
+        method: 'POST',
+        headers: {
+          Origin: ORIGIN,
+          Cookie: `__Host-tn_session=${sessionA}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ response: { id: 'x' }, personId: userB }),
+      })
+    ).status,
+  ).toBe(400)
+
+  // Cross-user challenge: User A starts registration, User B tries to finish with User A's challenge cookie
+  const startedA = await app.request('/api/me/passkeys/register/start', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionA}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ label: 'Ada Key' }),
+  })
+  const challengeA = cookieValue(startedA.headers.get('set-cookie'), '__Host-tn_passkey')
+  const hijackFinish = await app.request('/api/me/passkeys/register/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionB}; __Host-tn_passkey=${challengeA}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: {
+        id: 'cred-hijack',
+        rawId: 'cred-hijack',
+        type: 'public-key',
+        response: { clientDataJSON: 'e30', attestationObject: 'e30' },
+      },
+    }),
+  })
+  expect(hijackFinish.status).toBe(400)
+})
+
 test('user B cannot list or delete user A passkey and receives 404', async () => {
   const userA = await seedPerson('Alice', { withGoogle: true, withPasskey: 'cred-alice-1' })
   const userB = await seedPerson('Bob', { withGoogle: true, withPasskey: 'cred-bob-1' })
-  const tokenB = await createSession(pool, userB, 'google', false)
+  const tokenB = await createSession(pool, userB, 'google', false, NOW)
 
   const app = makeApp()
 
@@ -160,9 +281,9 @@ test('user B cannot list or delete user A passkey and receives 404', async () =>
   expect(stillThere.rowCount).toBe(1)
 })
 
-test('cannot delete the last remaining sign-in method, but can delete when another exists', async () => {
+test('cannot delete the last remaining sign-in method, even under concurrent unlink + passkey delete race', async () => {
   const personId = await seedPerson('Cara', { withPasskey: 'cred-cara-only' })
-  const token = await createSession(pool, personId, 'passkey', false)
+  const token = await createSession(pool, personId, 'passkey', false, NOW)
   const app = makeApp()
 
   const blocked = await app.request('/api/me/passkeys/cred-cara-only', {
@@ -171,21 +292,43 @@ test('cannot delete the last remaining sign-in method, but can delete when anoth
   })
   expect(blocked.status).toBe(400)
 
-  // Add a Google login, then removing the passkey is allowed.
+  // Add a Google login so Cara has 2 sign-in methods, then fire BOTH deletes concurrently.
   await pool.query(
     'INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)',
     [personId, 'google', 'google-cara'],
   )
 
-  const allowed = await app.request('/api/me/passkeys/cred-cara-only', {
-    method: 'DELETE',
-    headers: { Origin: ORIGIN, Cookie: `__Host-tn_session=${token}` },
-  })
-  expect(allowed.status).toBe(200)
+  const [delPasskey, delGoogle] = await Promise.all([
+    app.request('/api/me/passkeys/cred-cara-only', {
+      method: 'DELETE',
+      headers: { Origin: ORIGIN, Cookie: `__Host-tn_session=${token}` },
+    }),
+    app.request('/api/me/logins/google', {
+      method: 'DELETE',
+      headers: { Origin: ORIGIN, Cookie: `__Host-tn_session=${token}` },
+    }),
+  ])
+
+  const statuses = [delPasskey.status, delGoogle.status].sort()
+  expect(statuses).toEqual([200, 400])
+
+  const remaining = await pool.query<{ count: string }>(
+    `SELECT (
+       (SELECT count(*) FROM logins WHERE person_id = $1) +
+       (SELECT count(*) FROM passkeys WHERE person_id = $1)
+     )::text AS count`,
+    [personId],
+  )
+  expect(Number(remaining.rows[0].count)).toBe(1)
 })
 
-test('passkey login start sets single-use challenge cookie and rejects invalid or replayed finish', async () => {
-  const app = makeApp()
+test('passkey login start sets single-use challenge cookie and rejects invalid, expired, or replayed finish', async () => {
+  let clock = NOW
+  const app = createApp(pool, {
+    servePages: false,
+    config: { publicUrl: ORIGIN },
+    now: () => clock,
+  })
 
   const start = await app.request('/api/auth/passkey/start', {
     method: 'POST',
@@ -210,6 +353,24 @@ test('passkey login start sets single-use challenge cookie and rejects invalid o
   const remainingChallenges = await pool.query('SELECT count(*)::int AS count FROM passkey_challenges')
   expect(remainingChallenges.rows[0].count).toBe(0)
 
+  // Expired challenge (> 5 minutes) -> 401
+  const startExp = await app.request('/api/auth/passkey/start', {
+    method: 'POST',
+    headers: { Origin: ORIGIN },
+  })
+  const expCookie = cookieValue(startExp.headers.get('set-cookie'), '__Host-tn_passkey')
+  clock = new Date(NOW.getTime() + 5 * 60 * 1000 + 1000)
+  const expFinish = await app.request('/api/auth/passkey/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_passkey=${expCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ response: { id: 'non-existent-cred' } }),
+  })
+  expect(expFinish.status).toBe(401)
+
   // Missing cookie -> 401.
   const noCookie = await app.request('/api/auth/passkey/finish', {
     method: 'POST',
@@ -220,10 +381,9 @@ test('passkey login start sets single-use challenge cookie and rejects invalid o
 })
 
 test('deleting an account cascades and removes its passkeys', async () => {
-  const now = new Date('2026-12-22T12:00:00.000Z')
   const personId = await seedPerson('Dan', { withGoogle: true, withPasskey: 'cred-dan-1' })
-  const token = await createSession(pool, personId, 'google', false, now)
-  const app = makeApp(now)
+  const token = await createSession(pool, personId, 'google', false, NOW)
+  const app = makeApp(NOW)
 
   const del = await app.request('/api/me', {
     method: 'DELETE',

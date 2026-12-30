@@ -91,6 +91,20 @@ async function seed() {
        ('fresh-change', $1::timestamptz - interval '1 month', 'test')`,
     [NOW],
   )
+
+  await pool.query(
+    `INSERT INTO cache (key, value, fetched_at) VALUES
+       ('old-cache', '{}'::jsonb, $1::timestamptz - interval '8 days'),
+       ('fresh-cache', '{}'::jsonb, $1::timestamptz - interval '1 hour')`,
+    [NOW],
+  )
+
+  await pool.query(
+    `INSERT INTO notification_events (key, created_at) VALUES
+       ('old-event', $1::timestamptz - interval '13 months'),
+       ('fresh-event', $1::timestamptz - interval '2 months')`,
+    [NOW],
+  )
 }
 
 test('removes only the expired and the old rows', async () => {
@@ -107,6 +121,8 @@ test('removes only the expired and the old rows', async () => {
     helpPosts: 1,
     playerMarks: 1,
     changeRecord: 1,
+    cache: 1,
+    notificationEvents: 1,
   })
 
   const sessions = await pool.query<{ token_hash: string }>(
@@ -124,6 +140,9 @@ test('removes only the expired and the old rows', async () => {
 
   const notifications = await pool.query<{ id: string }>('SELECT id FROM notifications')
   expect(notifications.rows.map((row) => row.id)).toEqual(['fresh-notification'])
+
+  const caches = await pool.query<{ key: string }>('SELECT key FROM cache')
+  expect(caches.rows.map((row) => row.key)).toEqual(['fresh-cache'])
 })
 
 test('a second run removes nothing and is safe', async () => {
@@ -141,10 +160,12 @@ test('a second run removes nothing and is safe', async () => {
     helpPosts: 0,
     playerMarks: 0,
     changeRecord: 0,
+    cache: 0,
+    notificationEvents: 0,
   })
 })
 
-test('leaves another person\'s rows alone when only some are old', async () => {
+test("leaves another person's rows alone when only some are old", async () => {
   await pool.query(`INSERT INTO people (id, display_name) VALUES ('person-2', 'Other')`)
   await pool.query(
     `INSERT INTO notifications (id, person_id, kind, body, created_at)

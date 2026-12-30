@@ -4,7 +4,9 @@ import type { Pool } from 'pg'
 import { createApp } from '../src/app.ts'
 import { migrate } from '../src/migrations.ts'
 import { createSession } from '../src/auth/sessions.ts'
-import { createTestPool, emptyDatabase } from './helpers.ts'
+import { createTestPool, emptyDatabase, truncateAll } from './helpers.ts'
+
+const NOW = new Date('2026-12-22T12:00:00.000Z')
 
 let pool: Pool
 
@@ -17,14 +19,15 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE people, sessions, logins, login_attempts, rate_limits CASCADE')
+  await truncateAll(pool)
 })
 
 afterAll(async () => {
   await pool.end()
 })
 
-function app() {
+function app(options: { now?: () => Date; discordId?: string } = {}) {
+  const discordId = options.discordId ?? 'discord-1'
   const fetchImpl = (async (url: string | URL | Request) => {
     const target = String(url)
 
@@ -34,7 +37,13 @@ function app() {
 
     if (target.includes('/users/@me')) {
       return new Response(
-        JSON.stringify({ id: 'discord-1', username: 'ada', global_name: 'Ada', avatar: 'abc', mfa_enabled: true }),
+        JSON.stringify({
+          id: discordId,
+          username: 'ada',
+          global_name: 'Ada',
+          avatar: 'abc',
+          mfa_enabled: true,
+        }),
         { status: 200 },
       )
     }
@@ -46,12 +55,13 @@ function app() {
     servePages: false,
     config: { publicUrl: 'https://thenations.test', discord: DISCORD },
     fetchImpl,
+    now: options.now ?? (() => NOW),
   })
 }
 
 function cookieValue(setCookie: string | null, name: string): string | null {
   if (!setCookie) return null
-  const match = new RegExp(`${name}=([^;]+)`).exec(setCookie)
+  const match = new RegExp(`${name}=([^;,]+)`).exec(setCookie)
   return match ? match[1] : null
 }
 
@@ -67,7 +77,8 @@ test('a login starts at the provider with state and PKCE, then makes a person an
   expect(location.searchParams.get('code_challenge_method')).toBe('S256')
   expect(location.searchParams.get('redirect_uri')).toBe('https://thenations.test/api/auth/discord/callback')
 
-  const attemptCookie = cookieValue(start.headers.get('set-cookie'), 'tn_login') ??
+  const attemptCookie =
+    cookieValue(start.headers.get('set-cookie'), 'tn_login') ??
     cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
   expect(attemptCookie).toBeTruthy()
 
@@ -82,7 +93,9 @@ test('a login starts at the provider with state and PKCE, then makes a person an
   const sessionCookie = cookieValue(callback.headers.get('set-cookie'), '__Host-tn_session')
   expect(sessionCookie).toBeTruthy()
 
-  const me = await instance.request('/api/me', { headers: { Cookie: `__Host-tn_session=${sessionCookie}` } })
+  const me = await instance.request('/api/me', {
+    headers: { Cookie: `__Host-tn_session=${sessionCookie}` },
+  })
   expect(await me.json()).toMatchObject({
     loggedIn: true,
     displayName: 'Ada',
@@ -94,20 +107,101 @@ test('a login starts at the provider with state and PKCE, then makes a person an
   expect(people.rows[0].count).toBe(1)
 })
 
-test('a login with the wrong state is refused and no person is made', async () => {
+test('POST /api/auth/:provider/start enforces Origin CSRF and GET /start refuses cross-site navigations', async () => {
   const instance = app()
-  const start = await instance.request('/api/auth/discord/start')
+
+  const forgedPost = await instance.request('/api/auth/discord/start', {
+    method: 'POST',
+    headers: { Origin: 'https://evil.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ return: '/app' }),
+  })
+  expect(forgedPost.status).toBe(403)
+
+  const validPost = await instance.request('/api/auth/discord/start', {
+    method: 'POST',
+    headers: { Origin: 'https://thenations.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ return: '/app/profile' }),
+  })
+  expect(validPost.status).toBe(200)
+  const postPayload = (await validPost.json()) as { url: string }
+  expect(postPayload.url).toContain('https://discord.com/oauth2/authorize')
+
+  const crossSiteGet = await instance.request('/api/auth/discord/start', {
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+  })
+  expect(crossSiteGet.status).toBe(403)
+
+  const crossRefererGet = await instance.request('/api/auth/discord/start', {
+    headers: { Referer: 'https://evil.test/attack' },
+  })
+  expect(crossRefererGet.status).toBe(403)
+})
+
+test.each([
+  '//evil.test/phish',
+  '///evil.test/phish',
+  '/\\evil.test',
+  'https://evil.test/phish',
+  'javascript:alert(1)',
+  '/app\r\nLocation: https://evil.test',
+  `/${'a'.repeat(305)}`,
+])('open-redirect return payload %s resolves safely to /app', async (badReturn) => {
+  const instance = app()
+  const start = await instance.request(
+    `/api/auth/discord/start?return=${encodeURIComponent(badReturn)}`,
+  )
+  const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
   const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
 
-  const callback = await instance.request('/api/auth/discord/callback?code=abc&state=wrong', {
+  const callback = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(state)}`,
+    { headers: { Cookie: `__Host-tn_login=${attemptCookie}` } },
+  )
+  expect(callback.status).toBe(302)
+  expect(callback.headers.get('location')).toBe('/app')
+})
+
+test('a login with the wrong state, replayed callback, expired attempt, or cross-provider cookie is refused', async () => {
+  let clock = NOW
+  const instance = app({ now: () => clock })
+
+  // 1. Wrong state
+  const start = await instance.request('/api/auth/discord/start')
+  const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
+  const wrongState = await instance.request('/api/auth/discord/callback?code=abc&state=wrong', {
     headers: { Cookie: `__Host-tn_login=${attemptCookie}` },
   })
+  expect(wrongState.status).toBe(302)
+  expect(wrongState.headers.get('location')).toBe('/login?error=1')
+  expect((await pool.query('SELECT count(*)::int AS count FROM people')).rows[0].count).toBe(0)
 
-  expect(callback.status).toBe(302)
-  expect(callback.headers.get('location')).toBe('/login?error=1')
+  // 2. Callback replay (second call with identical cookie & state)
+  const startReplay = await instance.request('/api/auth/discord/start')
+  const replayState = new URL(startReplay.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const replayCookie = cookieValue(startReplay.headers.get('set-cookie'), '__Host-tn_login')
+  const firstCb = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(replayState)}`,
+    { headers: { Cookie: `__Host-tn_login=${replayCookie}` } },
+  )
+  expect(firstCb.headers.get('location')).toBe('/app')
 
-  const people = await pool.query('SELECT count(*)::int AS count FROM people')
-  expect(people.rows[0].count).toBe(0)
+  const secondCb = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(replayState)}`,
+    { headers: { Cookie: `__Host-tn_login=${replayCookie}` } },
+  )
+  expect(secondCb.headers.get('location')).toBe('/login?error=1')
+
+  // 3. Expired attempt (> 10 minutes)
+  const startExpired = await instance.request('/api/auth/discord/start')
+  const expiredState =
+    new URL(startExpired.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const expiredCookie = cookieValue(startExpired.headers.get('set-cookie'), '__Host-tn_login')
+  clock = new Date(NOW.getTime() + 10 * 60 * 1000 + 1000)
+  const expiredCb = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(expiredState)}`,
+    { headers: { Cookie: `__Host-tn_login=${expiredCookie}` } },
+  )
+  expect(expiredCb.headers.get('location')).toBe('/login?error=1')
 })
 
 test('a login that is not set up answers plainly instead of redirecting', async () => {
@@ -117,15 +211,16 @@ test('a login that is not set up answers plainly instead of redirecting', async 
   expect(await response.json()).toMatchObject({ reason: 'login-unavailable' })
 })
 
-test('logging out ends the session', async () => {
+test('logging out ends the session and works cleanly even when the session cookie already expired', async () => {
   const instance = app()
   const start = await instance.request('/api/auth/discord/start')
   const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
   const attemptCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
 
-  const callback = await instance.request(`/api/auth/discord/callback?code=abc&state=${encodeURIComponent(state)}`, {
-    headers: { Cookie: `__Host-tn_login=${attemptCookie}` },
-  })
+  const callback = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(state)}`,
+    { headers: { Cookie: `__Host-tn_login=${attemptCookie}` } },
+  )
   const session = cookieValue(callback.headers.get('set-cookie'), '__Host-tn_session')
 
   const logout = await instance.request('/api/auth/logout', {
@@ -136,15 +231,43 @@ test('logging out ends the session', async () => {
 
   const me = await instance.request('/api/me', { headers: { Cookie: `__Host-tn_session=${session}` } })
   expect(await me.json()).toMatchObject({ loggedIn: false })
+
+  // Calling logout again with the already-ended cookie still returns 200 and clears cookies.
+  const repeatLogout = await instance.request('/api/auth/logout', {
+    method: 'POST',
+    headers: { Cookie: `__Host-tn_session=${session}`, Origin: 'https://thenations.test' },
+  })
+  expect(repeatLogout.status).toBe(200)
 })
 
-test('a second login is linked, and a login that belongs to someone else is refused', async () => {
+test('a second login is linked with active session verification, and duplicate or cross-user linking is refused', async () => {
   const instance = app()
 
   const first = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [first, 'Link One'])
-  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-1')", [first])
-  const firstSession = await createSession(pool, first, 'band', false)
+  await pool.query(
+    "INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-1')",
+    [first],
+  )
+  const firstSession = await createSession(pool, first, 'band', false, NOW)
+
+  // Missing session on link start -> 401
+  const noSessionStart = await instance.request('/api/auth/discord/start?link=1')
+  expect(noSessionStart.status).toBe(401)
+
+  // Stale session (>10 min) on link start -> 401 recent-login
+  const staleSession = await createSession(
+    pool,
+    first,
+    'band',
+    false,
+    new Date(NOW.getTime() - 15 * 60 * 1000),
+  )
+  const staleStart = await instance.request('/api/auth/discord/start?link=1', {
+    headers: { Cookie: `__Host-tn_session=${staleSession}` },
+  })
+  expect(staleStart.status).toBe(401)
+  expect(await staleStart.json()).toMatchObject({ reason: 'recent-login' })
 
   const start = await instance.request('/api/auth/discord/start?link=1', {
     headers: { Cookie: `__Host-tn_session=${firstSession}` },
@@ -153,19 +276,46 @@ test('a second login is linked, and a login that belongs to someone else is refu
   const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
   const attempt = cookieValue(start.headers.get('set-cookie'), '__Host-tn_login')
 
-  const linked = await instance.request(`/api/auth/discord/callback?code=abc&state=${encodeURIComponent(state)}`, {
-    headers: { Cookie: `__Host-tn_login=${attempt}` },
-  })
+  const linked = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(state)}`,
+    { headers: { Cookie: `__Host-tn_login=${attempt}; __Host-tn_session=${firstSession}` } },
+  )
   expect(linked.headers.get('location')).toBe('/app')
 
-  const logins = await pool.query('SELECT provider FROM logins WHERE person_id = $1 ORDER BY provider', [first])
+  const logins = await pool.query(
+    'SELECT provider FROM logins WHERE person_id = $1 ORDER BY provider',
+    [first],
+  )
   expect(logins.rows.map((row) => row.provider)).toEqual(['band', 'discord'])
 
-  // A second person cannot link the same Discord account.
+  // Re-linking a different Discord account onto `first` refuses cleanly with reason=linked (not 500).
+  const differentDiscordApp = app({ discordId: 'discord-different-99' })
+  const relinkSession = await createSession(pool, first, 'band', false, NOW)
+  const relinkStart = await differentDiscordApp.request('/api/auth/discord/start?link=1', {
+    headers: { Cookie: `__Host-tn_session=${relinkSession}` },
+  })
+  const relinkState =
+    new URL(relinkStart.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const relinkAttempt = cookieValue(relinkStart.headers.get('set-cookie'), '__Host-tn_login')
+  const relinkCb = await differentDiscordApp.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(relinkState)}`,
+    {
+      headers: {
+        Cookie: `__Host-tn_login=${relinkAttempt}; __Host-tn_session=${relinkSession}`,
+      },
+    },
+  )
+  expect(relinkCb.status).toBe(302)
+  expect(relinkCb.headers.get('location')).toBe('/login?error=1&reason=linked')
+
+  // A second person cannot link the first person's Discord account.
   const second = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [second, 'Link Two'])
-  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-2')", [second])
-  const secondSession = await createSession(pool, second, 'band', false)
+  await pool.query(
+    "INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-2')",
+    [second],
+  )
+  const secondSession = await createSession(pool, second, 'band', false, NOW)
 
   const startTwo = await instance.request('/api/auth/discord/start?link=1', {
     headers: { Cookie: `__Host-tn_session=${secondSession}` },
@@ -173,23 +323,64 @@ test('a second login is linked, and a login that belongs to someone else is refu
   const stateTwo = new URL(startTwo.headers.get('location') ?? '').searchParams.get('state') ?? ''
   const attemptTwo = cookieValue(startTwo.headers.get('set-cookie'), '__Host-tn_login')
 
-  const refused = await instance.request(
+  // Attempting to complete User 2's link attempt while holding User 1's session (or no session) is refused.
+  const hijacked = await instance.request(
     `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(stateTwo)}`,
-    { headers: { Cookie: `__Host-tn_login=${attemptTwo}` } },
+    { headers: { Cookie: `__Host-tn_login=${attemptTwo}; __Host-tn_session=${firstSession}` } },
+  )
+  expect(hijacked.headers.get('location')).toBe('/login?error=1')
+
+  // Fresh attempt by User 2 with User 2's session -> refused as already linked to User 1.
+  const startThree = await instance.request('/api/auth/discord/start?link=1', {
+    headers: { Cookie: `__Host-tn_session=${secondSession}` },
+  })
+  const stateThree =
+    new URL(startThree.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const attemptThree = cookieValue(startThree.headers.get('set-cookie'), '__Host-tn_login')
+  const refused = await instance.request(
+    `/api/auth/discord/callback?code=abc&state=${encodeURIComponent(stateThree)}`,
+    { headers: { Cookie: `__Host-tn_login=${attemptThree}; __Host-tn_session=${secondSession}` } },
   )
   expect(refused.headers.get('location')).toBe('/login?error=1&reason=linked')
 })
 
-test('deleting an account needs a recent login and removes the person', async () => {
+test('deleting an account refuses a stale login with 401 and removes the person on a fresh login', async () => {
   const instance = app()
   const id = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [id, 'Delete Me'])
-  await pool.query("INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-3')", [id])
-  const session = await createSession(pool, id, 'band', false)
+  await pool.query(
+    "INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'band', 'g-3')",
+    [id],
+  )
 
+  const stale = await createSession(
+    pool,
+    id,
+    'band',
+    false,
+    new Date(NOW.getTime() - 12 * 60 * 1000),
+  )
+  const staleRes = await instance.request('/api/me', {
+    method: 'DELETE',
+    headers: {
+      Cookie: `__Host-tn_session=${stale}`,
+      Origin: 'https://thenations.test',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ confirm: 'DELETE' }),
+  })
+  expect(staleRes.status).toBe(401)
+  expect(await staleRes.json()).toMatchObject({ reason: 'recent-login' })
+  expect((await pool.query('SELECT 1 FROM people WHERE id = $1', [id])).rowCount).toBe(1)
+
+  const fresh = await createSession(pool, id, 'band', false, NOW)
   const response = await instance.request('/api/me', {
     method: 'DELETE',
-    headers: { Cookie: `__Host-tn_session=${session}`, Origin: 'https://thenations.test', 'Content-Type': 'application/json' },
+    headers: {
+      Cookie: `__Host-tn_session=${fresh}`,
+      Origin: 'https://thenations.test',
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify({ confirm: 'DELETE' }),
   })
 
@@ -198,7 +389,7 @@ test('deleting an account needs a recent login and removes the person', async ()
   expect(left.rowCount).toBe(0)
 })
 
-test('one person cannot remove another person\'s push subscription', async () => {
+test("one person cannot remove another person's push subscription", async () => {
   const instance = app()
   const owner = randomUUID()
   const other = randomUUID()
@@ -209,14 +400,14 @@ test('one person cannot remove another person\'s push subscription', async () =>
     'Someone Else',
   ])
 
-  const endpoint = 'https://fcm.bandapis.com/fcm/send/one-device'
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/one-device'
   await pool.query(
     `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
      VALUES ('sub-owner', $1, $2, 'key', 'secret')`,
     [owner, endpoint],
   )
 
-  const otherSession = await createSession(pool, other, 'band', false)
+  const otherSession = await createSession(pool, other, 'band', false, NOW)
   const removed = await instance.request('/api/push/subscriptions', {
     method: 'DELETE',
     headers: {
@@ -232,7 +423,7 @@ test('one person cannot remove another person\'s push subscription', async () =>
   const afterOther = await pool.query<{ person_id: string }>('SELECT person_id FROM push_subscriptions')
   expect(afterOther.rows).toEqual([{ person_id: owner }])
 
-  const ownerSession = await createSession(pool, owner, 'band', false)
+  const ownerSession = await createSession(pool, owner, 'band', false, NOW)
   const own = await instance.request('/api/push/subscriptions', {
     method: 'DELETE',
     headers: {
@@ -246,13 +437,35 @@ test('one person cannot remove another person\'s push subscription', async () =>
   expect((await pool.query('SELECT 1 FROM push_subscriptions')).rowCount).toBe(0)
 })
 
-test('a push subscription is refused when its address is not on the allowlist', async () => {
+test('a push subscription is refused when its address or keys are invalid', async () => {
   const instance = app()
   const id = randomUUID()
   await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [id, 'Device Owner'])
-  const session = await createSession(pool, id, 'band', false)
+  const session = await createSession(pool, id, 'band', false, NOW)
 
-  const response = await instance.request('/api/push/subscriptions', {
+  for (const endpoint of [
+    'https://evil.test/push',
+    'https://fcm.googleapis.com:6379/fcm/send/x',
+    'https://user:pass@fcm.googleapis.com/fcm/send/x',
+    'https://169.254.169.254/latest/meta-data/',
+  ]) {
+    const response = await instance.request('/api/push/subscriptions', {
+      method: 'POST',
+      headers: {
+        Cookie: `__Host-tn_session=${session}`,
+        Origin: 'https://thenations.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        endpoint,
+        keys: { p256dh: 'key', auth: 'secret' },
+      }),
+    })
+    expect(response.status).toBe(400)
+  }
+
+  // Allowed endpoint with malformed P-256 key bytes is also rejected with 400.
+  const badKeys = await instance.request('/api/push/subscriptions', {
     method: 'POST',
     headers: {
       Cookie: `__Host-tn_session=${session}`,
@@ -260,12 +473,11 @@ test('a push subscription is refused when its address is not on the allowlist', 
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      endpoint: 'https://evil.test/push',
-      keys: { p256dh: 'key', auth: 'secret' },
+      endpoint: 'https://fcm.googleapis.com/fcm/send/valid-host',
+      keys: { p256dh: 'not-a-65-byte-p256-key', auth: 'short' },
     }),
   })
-
-  expect(response.status).toBe(400)
+  expect(badKeys.status).toBe(400)
   expect((await pool.query('SELECT 1 FROM push_subscriptions')).rowCount).toBe(0)
 })
 
@@ -290,6 +502,7 @@ function bandApp(profile: Record<string, unknown>) {
     servePages: false,
     config: { publicUrl: 'https://thenations.test', band: BAND },
     fetchImpl,
+    now: () => NOW,
   })
 }
 
@@ -373,13 +586,24 @@ function googleApp(profile: Record<string, unknown>, options: { tokenOk?: boolea
     servePages: false,
     config: { publicUrl: 'https://thenations.test', google: GOOGLE },
     fetchImpl,
+    now: () => NOW,
   })
 }
 
-test('a Google login starts with state and PKCE, then makes a person and a session', async () => {
+test('a Google login starts with state and PKCE, then makes a person and a session, and never auto-links by email or name', async () => {
+  // Pre-existing Discord user named Grace — Google user with unverified email must NOT merge into them.
+  const existingPerson = randomUUID()
+  await pool.query('INSERT INTO people (id, display_name) VALUES ($1, $2)', [existingPerson, 'Grace'])
+  await pool.query(
+    "INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, 'discord', 'disc-grace')",
+    [existingPerson],
+  )
+
   const instance = googleApp({
     sub: 'google-sub-1',
     name: 'Grace',
+    email: 'grace@example.com',
+    email_verified: false,
     picture: 'https://lh3.googleusercontent.com/a/photo',
   })
 
@@ -409,11 +633,14 @@ test('a Google login starts with state and PKCE, then makes a person and a sessi
   const me = await instance.request('/api/me', { headers: { Cookie: `__Host-tn_session=${sessionCookie}` } })
   expect(await me.json()).toMatchObject({ loggedIn: true, displayName: 'Grace', discordTwoFactor: false })
 
-  const logins = await pool.query("SELECT provider FROM logins WHERE provider_user_id = 'google-sub-1'")
+  const logins = await pool.query<{ person_id: string; provider: string }>(
+    "SELECT person_id, provider FROM logins WHERE provider_user_id = 'google-sub-1'",
+  )
   expect(logins.rows[0]?.provider).toBe('google')
+  expect(logins.rows[0]?.person_id).not.toBe(existingPerson)
 })
 
-test('a Google callback without state or with wrong state is refused and makes no person', async () => {
+test('a Google callback without state, wrong state, or cross-provider attempt cookie is refused', async () => {
   const instance = googleApp({ sub: 'google-sub-2', name: 'Bad State' })
 
   const startMissing = await instance.request('/api/auth/google/start')
@@ -429,6 +656,18 @@ test('a Google callback without state or with wrong state is refused and makes n
     headers: { Cookie: `__Host-tn_login=${cookieWrong}` },
   })
   expect(wrongState.headers.get('location')).toBe('/login?error=1')
+
+  // Cross-provider attempt confusion: start Discord, send cookie & state to Google callback
+  const discordInstance = app()
+  const discordStart = await discordInstance.request('/api/auth/discord/start')
+  const discordState =
+    new URL(discordStart.headers.get('location') ?? '').searchParams.get('state') ?? ''
+  const discordCookie = cookieValue(discordStart.headers.get('set-cookie'), '__Host-tn_login')
+  const crossProvider = await instance.request(
+    `/api/auth/google/callback?code=abc&state=${encodeURIComponent(discordState)}`,
+    { headers: { Cookie: `__Host-tn_login=${discordCookie}` } },
+  )
+  expect(crossProvider.headers.get('location')).toBe('/login?error=1')
 
   const people = await pool.query('SELECT count(*)::int AS count FROM people')
   expect(people.rows[0].count).toBe(0)

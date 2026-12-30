@@ -1,13 +1,19 @@
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import type { Pool } from 'pg'
 import { hit, windowStart } from '../src/http/rate-limit.ts'
-import { createTestPool } from './helpers.ts'
+import { migrate } from '../src/migrations.ts'
+import { createTestPool, emptyDatabase } from './helpers.ts'
 
 let pool: Pool
 
 beforeAll(async () => {
   pool = createTestPool()
-  await pool.query('DELETE FROM rate_limits')
+  await emptyDatabase(pool)
+  await migrate(pool)
+})
+
+beforeEach(async () => {
+  await pool.query('TRUNCATE rate_limits')
 })
 
 afterAll(async () => {

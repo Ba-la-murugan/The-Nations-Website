@@ -74,6 +74,13 @@ test('only the real push services pass the allowlist', () => {
 
   expect(pushEndpointAllowed('https://evil.test/push')).toBe(false)
   expect(pushEndpointAllowed('http://fcm.googleapis.com/fcm/send/abc')).toBe(false)
+  expect(pushEndpointAllowed('https://fcm.googleapis.com:6379/fcm/send/abc')).toBe(false)
+  expect(pushEndpointAllowed('https://user:pass@fcm.googleapis.com/fcm/send/abc')).toBe(false)
+  expect(pushEndpointAllowed('https://fcm.googleapis.com.evil.test/fcm/send/abc')).toBe(false)
+  expect(pushEndpointAllowed('https://a.b.notify.windows.com/w/?token=abc')).toBe(false)
+  expect(pushEndpointAllowed('https://notnotify.windows.com/w/?token=abc')).toBe(false)
+  expect(pushEndpointAllowed('https://127.0.0.1/push')).toBe(false)
+  expect(pushEndpointAllowed('https://169.254.169.254/latest/meta-data/')).toBe(false)
   expect(pushEndpointAllowed('javascript:alert(1)')).toBe(false)
   expect(pushEndpointAllowed('not a url')).toBe(false)
 })
@@ -90,6 +97,7 @@ describe('the message text', () => {
   test('a link that is not the site\'s own becomes the dashboard', () => {
     expect(pushMessage('Hi', 'https://evil.test/phish').link).toBe('/app')
     expect(pushMessage('Hi', '//evil.test').link).toBe('/app')
+    expect(pushMessage('Hi', '/\\evil.test').link).toBe('/app')
     expect(pushMessage('Hi', null).link).toBe('/app')
   })
 })
@@ -354,5 +362,40 @@ describe('the delivery queue', () => {
     expect(await deliverQueued(pool, null, fake, NOW)).toEqual({ sent: 0, gone: 0, failed: 0 })
     const delivery = await pool.query<{ attempts: number }>('SELECT attempts FROM push_deliveries')
     expect(delivery.rows[0]?.attempts).toBe(0)
+  })
+
+  test('does not leak person A queued push notifications when person B claims the same browser endpoint', async () => {
+    await notify('note-secret', 'person-1')
+    await pool.query(`INSERT INTO people (id, display_name) VALUES ('person-2', 'Other User')`)
+    const deviceB = newKeyPair()
+    await pool.query(
+      `UPDATE push_subscriptions SET person_id = 'person-2', p256dh = $1, auth = $2 WHERE id = 'sub-1'`,
+      [deviceB.publicKey, bufferToBase64Url(randomBytes(16))],
+    )
+
+    const fake = vi.fn(async () => new Response(null, { status: 201 })) as unknown as typeof fetch
+    const counts = await deliverQueued(pool, keys, fake, NOW)
+
+    expect(counts).toEqual({ sent: 0, gone: 0, failed: 0 })
+    expect(fake).not.toHaveBeenCalled()
+    expect((await pool.query('SELECT 1 FROM push_deliveries')).rowCount).toBe(0)
+  })
+
+  test('sendPush refuses a disallowed endpoint at send time without making a network request', async () => {
+    const fake = vi.fn(async () => new Response(null, { status: 201 })) as unknown as typeof fetch
+    const result = await sendPush(
+      keys,
+      {
+        id: 'bad-sub',
+        endpoint: 'https://fcm.googleapis.com:6379/fcm/send/ssrf',
+        p256dh: device.publicKey,
+        auth: bufferToBase64Url(randomBytes(16)),
+      },
+      { title: 'The Nations', body: 'Hello', link: '/app' },
+      fake,
+      NOW,
+    )
+    expect(result).toBe('gone')
+    expect(fake).not.toHaveBeenCalled()
   })
 })

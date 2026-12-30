@@ -4,7 +4,7 @@ import { createApp } from '../src/app.ts'
 import { migrate } from '../src/migrations.ts'
 import { createSession } from '../src/auth/sessions.ts'
 import { randomUUID } from 'node:crypto'
-import { createTestPool, emptyDatabase } from './helpers.ts'
+import { createTestPool, emptyDatabase, truncateAll } from './helpers.ts'
 
 let pool: Pool
 
@@ -19,9 +19,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  await pool.query(
-    'TRUNCATE people, sessions, logins, announcements, help_posts, notifications, rate_limits, change_record, cache CASCADE',
-  )
+  await truncateAll(pool)
 })
 
 afterAll(async () => {
@@ -89,7 +87,7 @@ test('a Guest cannot post an announcement', async () => {
   expect(response.status).toBe(404)
 })
 
-test('a Help Desk thread is for its writer and the admins only', async () => {
+test('a Help Desk thread is for its writer and the admins only, and malformed post numbers answer 404', async () => {
   const app = createApp(pool, { servePages: false, config: CONFIG })
   const writer = await person()
   const other = await person()
@@ -105,13 +103,34 @@ test('a Help Desk thread is for its writer and the admins only', async () => {
 
   const mine = await app.request(`/api/help/posts/${post.number}`, { headers: { Cookie: writer.cookie } })
   expect(mine.status).toBe(200)
+  expect(await mine.json()).toMatchObject({ canEdit: true })
 
   const someoneElse = await app.request(`/api/help/posts/${post.number}`, { headers: { Cookie: other.cookie } })
   expect(someoneElse.status).toBe(404)
 
   const adminView = await app.request(`/api/help/posts/${post.number}`, { headers: { Cookie: admin.cookie } })
   expect(adminView.status).toBe(200)
-  expect(await adminView.json()).toMatchObject({ level: 'admin' })
+  expect(await adminView.json()).toMatchObject({ level: 'admin', canEdit: false })
+
+  // Non-numeric or oversized bigint path parameters return 404 instead of Postgres 500.
+  expect(
+    (await app.request('/api/help/posts/not-a-number', { headers: { Cookie: writer.cookie } })).status,
+  ).toBe(404)
+  expect(
+    (
+      await app.request('/api/help/posts/99999999999999999999999', {
+        headers: { Cookie: writer.cookie },
+      })
+    ).status,
+  ).toBe(404)
+
+  // Whitespace/control-char-only body is rejected with 400.
+  const blank = await app.request('/api/help/posts', {
+    method: 'POST',
+    headers: { Cookie: writer.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: '\u0000   \u0007' }),
+  })
+  expect(blank.status).toBe(400)
 })
 
 test('only an admin closes a post, and only from the state the page showed', async () => {
@@ -176,7 +195,16 @@ const HOME = '#QPGPQ0RP'
 
 function clashStub(matches: boolean) {
   return {
-    getClan: async (tag: string) => ({ tag, name: 'Blast', members: 40, warLeague: null }),
+    getClan: async (tag: string) => ({
+      tag,
+      name: 'Blast',
+      members: 40,
+      warLeague: null,
+      badgeUrl: null,
+      description: null,
+      leader: null,
+      coLeaders: [],
+    }),
     getClanMembers: async () => ({ name: 'Blast', members: [] }),
     getCurrentWar: async () => ({ state: 'notInWar' as const, endTime: null }),
     getWarLog: async () => [],
@@ -228,7 +256,7 @@ test('a proven Clash account gives the game level, and a wrong token is refused'
   expect(refused.status).toBe(400)
 })
 
-test('admin pages need Discord two-factor, and a role change is optimistic', async () => {
+test('admin role changes enforce optimistic concurrency and work without Discord two-factor', async () => {
   const app = createApp(pool, { servePages: false, config: CONFIG })
   const admin = await person('admin')
   const target = await person()
@@ -248,7 +276,11 @@ test('admin pages need Discord two-factor, and a role change is optimistic', asy
   expect(stale.status).toBe(409)
 
   const noTwoFactor = randomUUID()
-  await pool.query('INSERT INTO people (id, display_name, role) VALUES ($1, $2, $3)', [noTwoFactor, 'No 2FA', 'admin'])
+  await pool.query('INSERT INTO people (id, display_name, role) VALUES ($1, $2, $3)', [
+    noTwoFactor,
+    'No 2FA',
+    'admin',
+  ])
   const adminToken = await createSession(pool, noTwoFactor, 'discord', false)
   const allowed = await app.request('/api/admin/users', {
     headers: { Cookie: `__Host-tn_session=${adminToken}` },

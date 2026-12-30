@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { choose, integer, object, text, yesOrNo } from '../src/http/validate.ts'
+import { choose, integer, list, object, text, yesOrNo } from '../src/http/validate.ts'
 import { InputError } from '../src/http/errors.ts'
 
 const person = object({
@@ -20,6 +20,17 @@ test('refuses an unknown field', () => {
   )
 })
 
+test.each(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty'])(
+  'refuses Object.prototype and prototype-pollution key %s',
+  (forbiddenKey) => {
+    const raw = JSON.parse(
+      `{"name":"Ada","tag":"#ABC","townHall":12,${JSON.stringify(forbiddenKey)}:{"admin":true}}`,
+    ) as unknown
+    expect(() => person.parse(raw)).toThrow(/unknown field/)
+    expect(({} as { admin?: unknown }).admin).toBeUndefined()
+  },
+)
+
 test('refuses a missing required field', () => {
   expect(() => person.parse({ name: 'Ada', townHall: 12 })).toThrow(/body.tag is required/)
 })
@@ -29,14 +40,25 @@ test('refuses the wrong type', () => {
   expect(() => person.parse({ name: 'Ada', tag: '#ABC', townHall: '12' })).toThrow(
     /must be a whole number/,
   )
+  expect(() => integer().parse(12.5)).toThrow(/must be a whole number/)
+  expect(() => integer().parse(Number.NaN)).toThrow(/must be a whole number/)
+  expect(() => integer().parse(Number.POSITIVE_INFINITY)).toThrow(/must be a whole number/)
 })
 
-test('refuses a list where an object belongs', () => {
+test('refuses a list where an object belongs and enforces list bounds', () => {
   expect(() => person.parse([{ name: 'Ada' }])).toThrow(/must be an object/)
+
+  const tags = list(text({ min: 1, max: 10 }), { min: 1, max: 3 })
+  expect(() => tags.parse('not-a-list')).toThrow(/must be a list/)
+  expect(() => tags.parse([])).toThrow(/too short/)
+  expect(() => tags.parse(['a', 'b', 'c', 'd'])).toThrow(/too long/)
+  expect(() => tags.parse(['a', ''])).toThrow(/value\[1\] is too short/)
+  expect(tags.parse(['one', 'two'])).toEqual(['one', 'two'])
 })
 
 test('refuses out-of-range values and text that is too long', () => {
   expect(() => person.parse({ name: 'Ada', tag: '#ABC', townHall: 99 })).toThrow(/out of range/)
+  expect(() => person.parse({ name: 'Ada', tag: '#ABC', townHall: 0 })).toThrow(/out of range/)
   expect(() => person.parse({ name: 'x'.repeat(41), tag: '#ABC', townHall: 12 })).toThrow(
     /too long/,
   )

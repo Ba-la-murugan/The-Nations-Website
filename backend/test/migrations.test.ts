@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import type { Pool } from 'pg'
 import { migrate } from '../src/migrations.ts'
 import { createTestPool, emptyDatabase } from './helpers.ts'
@@ -11,6 +11,9 @@ let pool: Pool
 
 beforeAll(async () => {
   pool = createTestPool()
+})
+
+beforeEach(async () => {
   await emptyDatabase(pool)
 })
 
@@ -30,12 +33,14 @@ test('applies every file once on an empty database', async () => {
 })
 
 test('a second start applies nothing', async () => {
+  await migrate(pool)
   const second = await migrate(pool)
 
   expect(second).toEqual([])
 })
 
 test('the tables the clean-up needs exist in schema site', async () => {
+  await migrate(pool)
   const tables = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables WHERE table_schema = 'site'`,
   )
