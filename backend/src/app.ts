@@ -57,13 +57,19 @@ export type AppOptions = {
 }
 
 // The client's address as Dokploy's Traefik passes it on (S17, SECURITY T17).
-// Prefer X-Real-IP or the rightmost X-Forwarded-For hop appended by Traefik so
-// a client-supplied leftmost X-Forwarded-For header cannot spoof rate-limit keys.
+// Prefer the rightmost X-Forwarded-For hop appended by Traefik over X-Real-IP
+// so a client-supplied X-Real-IP or leftmost X-Forwarded-For cannot spoof
+// rate-limit keys. Lowercasing collapses IPv6 hex case variations into one bucket.
 function clientIp(c: Context<Env>): string {
-  const realIp = c.req.header('x-real-ip')?.trim()
   const forwarded = c.req.header('x-forwarded-for')
-  const candidate = realIp || forwarded?.split(',').at(-1)?.trim() || ''
-  const cleaned = candidate.slice(0, 64).replace(/[^a-fA-F0-9.:]/g, '')
+  const rightmostForwarded = forwarded
+    ?.split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .at(-1)
+  const realIp = c.req.header('x-real-ip')?.trim()
+  const candidate = rightmostForwarded || realIp || ''
+  const cleaned = candidate.slice(0, 64).replace(/[^a-fA-F0-9.:]/g, '').toLowerCase()
   return cleaned || 'unknown'
 }
 

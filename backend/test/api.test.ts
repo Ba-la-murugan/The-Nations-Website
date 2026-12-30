@@ -81,7 +81,7 @@ test('/api/health says ok when the database answers', async () => {
   expect(await response.json()).toEqual({ status: 'ok' })
 })
 
-test('rate-limit IP extraction uses the rightmost proxy hop rather than spoofed leftmost X-Forwarded-For', async () => {
+test('rate-limit IP extraction prefers rightmost X-Forwarded-For over X-Real-IP and normalizes IPv6 case', async () => {
   const seenKeys: string[] = []
   const spyPool = {
     query: async (_sql: string, params?: unknown[]) => {
@@ -93,11 +93,35 @@ test('rate-limit IP extraction uses the rightmost proxy hop rather than spoofed 
   } as unknown as Pool
 
   const app = createApp(spyPool)
+
+  // Both X-Real-IP (spoofed) and X-Forwarded-For present: rightmost X-Forwarded-For wins.
   await app.request('/api/me', {
-    headers: { 'X-Forwarded-For': '198.51.100.99, 203.0.113.7' },
+    headers: {
+      'X-Real-IP': '198.51.100.1',
+      'X-Forwarded-For': '198.51.100.99, 203.0.113.7',
+    },
   })
   expect(seenKeys).toContain('ip:203.0.113.7')
+  expect(seenKeys).not.toContain('ip:198.51.100.1')
   expect(seenKeys).not.toContain('ip:198.51.100.99')
+
+  // Fallback to X-Real-IP when X-Forwarded-For is absent.
+  seenKeys.length = 0
+  await app.request('/api/me', {
+    headers: { 'X-Real-IP': '203.0.113.8' },
+  })
+  expect(seenKeys).toContain('ip:203.0.113.8')
+
+  // Uppercase and lowercase IPv6 hex digits map to the same rate-limit bucket.
+  seenKeys.length = 0
+  await app.request('/api/me', {
+    headers: { 'X-Forwarded-For': '2001:DB8::A1' },
+  })
+  await app.request('/api/me', {
+    headers: { 'X-Forwarded-For': '2001:db8::a1' },
+  })
+  const ipKeys = seenKeys.filter((k) => k.startsWith('ip:'))
+  expect(ipKeys).toEqual(['ip:2001:db8::a1', 'ip:2001:db8::a1'])
 })
 
 test('the access table lists every level S19 names, and nothing else', () => {
