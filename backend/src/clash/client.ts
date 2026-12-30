@@ -414,7 +414,10 @@ export function createClashClient(options: ClashOptions): ClashClient {
           body: JSON.stringify({ token }),
         })
 
-        if (!response.ok) return false
+        if (response.status === 404) return false
+        if (!response.ok) {
+          throw new ClashUnavailable('The game answered with a problem.')
+        }
 
         const payload = await readBoundedJson(response).catch(() => null)
         return isRecord(payload) && payload.status === 'ok'

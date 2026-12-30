@@ -171,6 +171,31 @@ test('the client sends the key, verifies a token, and refuses a bad answer', asy
   expect(calls.length).toBe(3)
 })
 
+test('verifyPlayerToken returns false only on 404 or 200 non-ok and throws ClashUnavailable on outages', async () => {
+  function clientWithStatus(status: number, body?: unknown) {
+    return createClashClient({
+      apiKey: 'test-key',
+      baseUrl: 'https://game.test/v1',
+      fetchImpl: (async () =>
+        new Response(body === undefined ? null : JSON.stringify(body), { status })) as typeof fetch,
+    })
+  }
+
+  await expect(clientWithStatus(200, { status: 'ok' }).verifyPlayerToken('#2089PYQ0R', 'tok')).resolves.toBe(true)
+  await expect(
+    clientWithStatus(200, { status: 'invalid' }).verifyPlayerToken('#2089PYQ0R', 'tok'),
+  ).resolves.toBe(false)
+  await expect(clientWithStatus(404, { reason: 'notFound' }).verifyPlayerToken('#2089PYQ0R', 'tok')).resolves.toBe(
+    false,
+  )
+
+  for (const outageStatus of [503, 429, 502, 500]) {
+    await expect(
+      clientWithStatus(outageStatus, { reason: 'outage' }).verifyPlayerToken('#2089PYQ0R', 'tok'),
+    ).rejects.toThrow(ClashUnavailable)
+  }
+})
+
 // A tiny cache stand-in: the real table's shape, without a database.
 function memoryPool() {
   const rows = new Map<string, { value: unknown; fetchedAt: Date }>()
