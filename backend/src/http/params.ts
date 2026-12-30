@@ -7,7 +7,9 @@ const POSITIVE_BIGINT_RE = /^[1-9][0-9]{0,17}$/
 // it. One helper keeps every caller honest.
 export function pathParam(c: Context, name: string): string {
   const value = c.req.param(name)
-  if (value === undefined || value.length === 0) throw new HttpError(404, 'Not found.')
+  if (value === undefined || value.length === 0 || value.includes('\u0000')) {
+    throw new HttpError(404, 'Not found.')
+  }
   return value
 }
 

@@ -62,7 +62,7 @@ afterAll(async () => {
   await pool.end()
 })
 
-async function person(role: 'none' | 'rep' = 'rep', cwlTeam = true) {
+async function person(role: 'none' | 'rep' | 'admin' = 'rep', cwlTeam = true) {
   const id = randomUUID()
   await pool.query('INSERT INTO people (id, display_name, role, cwl_member) VALUES ($1, $2, $3, $4)', [
     id,
@@ -74,11 +74,12 @@ async function person(role: 'none' | 'rep' = 'rep', cwlTeam = true) {
   return { id, cookie: `__Host-tn_session=${token}` }
 }
 
-function app(config = {}) {
+function app(config = {}, now: () => Date = () => new Date()) {
   return createApp(pool, {
     servePages: false,
     config: { homeClanTags: [HOME], clanWeightsLink: 'https://weights.test', ...config },
     clash,
+    now,
   })
 }
 
@@ -167,4 +168,137 @@ test('the CWL team reads and saves the Which clan rule; a rep without the mark c
   const outsider = await person('rep', false)
   const refused = await instance.request('/api/cwl-team/which-clan', { headers: { Cookie: outsider.cookie } })
   expect(refused.status).toBe(404)
+
+  const audit = await pool.query<{ actor_id: string; action: string }>(
+    "SELECT actor_id, action FROM change_record WHERE action = 'cwl-guide.save'",
+  )
+  expect(audit.rows).toEqual([{ actor_id: team.id, action: 'cwl-guide.save' }])
+})
+
+test('CWL-team bot mutation routes enforce 30/hour per-person rate limiting', async () => {
+  const fixedNow = new Date('2026-12-10T12:00:00.000Z')
+  const instance = app({ botWrites: false }, () => fixedNow)
+  const first = await person('rep', true)
+  const second = await person('rep', true)
+
+  for (let i = 0; i < 30; i += 1) {
+    const res = await instance.request('/api/cwl-team/bot/texts/help', {
+      method: 'PUT',
+      headers: { Cookie: first.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: `Update ${i}` }),
+    })
+    // Rate limit passes; botWrites is false so botdb answers 403.
+    expect(res.status).toBe(403)
+  }
+
+  // 31st mutation across any bot mutation endpoint hits the 30/hour cap.
+  const limited = await instance.request('/api/cwl-team/bot/commands', {
+    method: 'POST',
+    headers: { Cookie: first.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'welcome', reply: 'Hello' }),
+  })
+  expect(limited.status).toBe(429)
+
+  // Another CWL-team member has their own independent bucket.
+  const other = await instance.request('/api/cwl-team/bot/texts/help', {
+    method: 'PUT',
+    headers: { Cookie: second.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Separate bucket' }),
+  })
+  expect(other.status).toBe(403)
+})
+
+test('player-mark notes strip control chars and reject NUL bytes, and params/admin queries reject NUL bytes cleanly', async () => {
+  const instance = app()
+  const admin = await person('admin', true)
+
+  // NUL byte in player-mark note returns 400 (never Postgres 22021 / 500).
+  const nulNote = await instance.request(
+    `/api/leaders/players/${encodeURIComponent(HOME)}/${encodeURIComponent('#P0PYQ8R2')}/flagged`,
+    {
+      method: 'PUT',
+      headers: { Cookie: admin.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note: 'check\u0000now' }),
+    },
+  )
+  expect(nulNote.status).toBe(400)
+
+  // Control-character-only note becomes empty after cleaning and returns 400.
+  const onlyControl = await instance.request(
+    `/api/leaders/players/${encodeURIComponent(HOME)}/${encodeURIComponent('#P0PYQ8R2')}/flagged`,
+    {
+      method: 'PUT',
+      headers: { Cookie: admin.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note: '\u0007\u001b' }),
+    },
+  )
+  expect(onlyControl.status).toBe(400)
+
+  // Mixed control chars are cleaned before storing.
+  const cleaned = await instance.request(
+    `/api/leaders/players/${encodeURIComponent(HOME)}/${encodeURIComponent('#P0PYQ8R2')}/flagged`,
+    {
+      method: 'PUT',
+      headers: { Cookie: admin.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note: 'warn\u0007ed\u001b' }),
+    },
+  )
+  expect(cleaned.status).toBe(200)
+  const stored = await pool.query<{ note: string }>(
+    'SELECT note FROM player_marks WHERE clan_tag = $1 AND player_tag = $2',
+    [HOME, '#P0PYQ8R2'],
+  )
+  expect(stored.rows[0]?.note).toBe('warned')
+
+  // %00 in path parameters returns 404 before reaching Postgres.
+  const nulParam = await instance.request('/api/admin/users/bad%00id/end-sessions', {
+    method: 'POST',
+    headers: { Cookie: admin.cookie },
+  })
+  expect(nulParam.status).toBe(404)
+
+  // %00 in ?q= and /api/admin/record filters returns 400 instead of 500.
+  const nulSearchUsers = await instance.request('/api/admin/users?q=ada%00test', {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(nulSearchUsers.status).toBe(400)
+
+  const nulSearchRoles = await instance.request('/api/admin/roles?q=ada%00test', {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(nulSearchRoles.status).toBe(400)
+
+  const nulRecordFilter = await instance.request('/api/admin/record?person=ada%00test', {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(nulRecordFilter.status).toBe(400)
+})
+
+test('admin users and roles compute game level using services.now() instead of SQL now()', async () => {
+  const admin = await person('admin', false)
+  const memberId = randomUUID()
+  await pool.query("INSERT INTO people (id, display_name, role) VALUES ($1, 'Timed Member', 'none')", [
+    memberId,
+  ])
+  await pool.query(
+    `INSERT INTO clash_accounts (tag, person_id, proven_at, name, town_hall, clan_tag, home_seen_at, home_rank)
+     VALUES ('#P0PYQ8R2', $1, '2026-12-01T00:00:00.000Z', 'Ada', 16, $2, '2026-12-01T00:00:00.000Z', 'member')`,
+    [memberId, HOME],
+  )
+
+  // 4 days later -> still within 7-day window => member.
+  const withinWindow = app({}, () => new Date('2026-12-05T00:00:00.000Z'))
+  const usersWithin = await withinWindow.request('/api/admin/users?q=Timed', {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(usersWithin.status).toBe(200)
+  expect(((await usersWithin.json()) as { users: { level: string }[] }).users[0]?.level).toBe('member')
+
+  // 10 days later -> outside 7-day window => guest.
+  const expiredWindow = app({}, () => new Date('2026-12-11T00:00:00.000Z'))
+  const rolesExpired = await expiredWindow.request('/api/admin/roles?q=Timed', {
+    headers: { Cookie: admin.cookie },
+  })
+  expect(rolesExpired.status).toBe(200)
+  expect(((await rolesExpired.json()) as { people: { level: string }[] }).people[0]?.level).toBe('guest')
 })

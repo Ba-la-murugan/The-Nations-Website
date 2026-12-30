@@ -44,14 +44,18 @@ async function people(
   pool: Pool,
   rawQuery: string,
   page: number,
+  now: Date,
 ): Promise<{ rows: PersonRow[]; hasMore: boolean }> {
+  if (rawQuery.includes('\u0000')) {
+    throw new HttpError(400, 'Search text cannot contain NUL bytes.')
+  }
   const q = rawQuery.trim().slice(0, 100)
   const escaped = escapeIlike(q)
 
   const result = await pool.query<PersonRow>(
     `SELECT p.id, p.display_name, p.picture_url, p.role, p.cwl_member,
             (SELECT max(s.last_seen_at) FROM sessions s WHERE s.person_id = p.id) AS last_seen_at,
-            (SELECT max(CASE WHEN a.home_seen_at IS NOT NULL AND a.home_seen_at > now() - interval '7 days'
+            (SELECT max(CASE WHEN a.home_seen_at IS NOT NULL AND a.home_seen_at > $5::timestamptz - interval '7 days'
                              THEN CASE WHEN a.home_rank IN ('coLeader', 'leader') THEN 2 ELSE 1 END END)
                FROM clash_accounts a WHERE a.person_id = p.id) AS game_level,
             ARRAY(SELECT l.provider FROM logins l WHERE l.person_id = p.id ORDER BY l.provider ASC) AS logins,
@@ -65,7 +69,7 @@ async function people(
                          WHERE a.person_id = p.id AND a.tag ILIKE '%' || $2 || '%' ESCAPE '\\'))
       ORDER BY p.created_at ASC, p.id ASC
       LIMIT $3 OFFSET $4`,
-    [q, escaped, 51, (page - 1) * 50],
+    [q, escaped, 51, (page - 1) * 50, now],
   )
 
   return { rows: result.rows.slice(0, 50), hasMore: result.rows.length > 50 }
@@ -95,7 +99,7 @@ async function notify(pool: Pool, personId: string, body: string): Promise<void>
 export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Services): void {
   defineRoute(app, 'GET', '/api/admin/users', async (c) => {
     const page = readPage(c.req.query('page'))
-    const data = await people(pool, c.req.query('q') ?? '', page)
+    const data = await people(pool, c.req.query('q') ?? '', page, services.now())
 
     return c.json({
       users: data.rows.map((row) => ({
@@ -115,7 +119,7 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
 
   defineRoute(app, 'GET', '/api/admin/roles', async (c) => {
     const page = readPage(c.req.query('page'))
-    const data = await people(pool, c.req.query('q') ?? '', page)
+    const data = await people(pool, c.req.query('q') ?? '', page, services.now())
 
     return c.json({
       people: data.rows.map((row) => ({
@@ -288,8 +292,13 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
 
   defineRoute(app, 'GET', '/api/admin/record', async (c) => {
     const page = readPage(c.req.query('page'))
-    const person = (c.req.query('person') ?? '').trim().slice(0, 100)
-    const action = (c.req.query('action') ?? '').trim().slice(0, 100)
+    const rawPerson = c.req.query('person') ?? ''
+    const rawAction = c.req.query('action') ?? ''
+    if (rawPerson.includes('\u0000') || rawAction.includes('\u0000')) {
+      throw new HttpError(400, 'Filter text cannot contain NUL bytes.')
+    }
+    const person = rawPerson.trim().slice(0, 100)
+    const action = rawAction.trim().slice(0, 100)
 
     const result = await pool.query<{
       id: string

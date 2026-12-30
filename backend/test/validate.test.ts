@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { choose, integer, list, object, text, yesOrNo } from '../src/http/validate.ts'
+import { choose, integer, list, object, text, unknownObject, yesOrNo } from '../src/http/validate.ts'
 import { InputError } from '../src/http/errors.ts'
 
 const person = object({
@@ -81,4 +81,34 @@ test('lets an optional field be absent but not wrongly typed', () => {
 
   expect(schema.parse({})).toEqual({})
   expect(() => schema.parse({ note: 7 })).toThrow(/must be text/)
+})
+
+test('text refuses embedded NUL bytes whether trimmed or untrimmed', () => {
+  expect(() => text({ min: 1, max: 50 }).parse('hello\u0000world')).toThrow(InputError)
+  expect(() => text({ min: 1, max: 50, trim: false }).parse('\u0000')).toThrow(/NUL/)
+})
+
+test('unknownObject recursively rejects forbidden keys, NUL strings, and excessive depth', () => {
+  const schema = unknownObject()
+
+  expect(schema.parse({ credProps: { rk: true }, list: [{ ok: 'yes' }] })).toEqual({
+    credProps: { rk: true },
+    list: [{ ok: 'yes' }],
+  })
+
+  for (const key of ['__proto__', 'constructor', 'prototype']) {
+    const nested = JSON.parse(`{"outer":{"inner":{${JSON.stringify(key)}:true}}}`) as unknown
+    expect(() => schema.parse(nested)).toThrow(/forbidden field/)
+
+    const inArray = JSON.parse(`{"items":[{${JSON.stringify(key)}:1}]}`) as unknown
+    expect(() => schema.parse(inArray)).toThrow(/forbidden field/)
+  }
+
+  expect(() => schema.parse({ nested: { note: 'bad\u0000text' } })).toThrow(/NUL/)
+
+  let deep: Record<string, unknown> = { leaf: 'ok' }
+  for (let i = 0; i < 12; i += 1) {
+    deep = { child: deep }
+  }
+  expect(() => schema.parse(deep)).toThrow(/nested too deeply/)
 })

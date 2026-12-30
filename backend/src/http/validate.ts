@@ -22,6 +22,9 @@ export function text(options: { min?: number; max?: number; trim?: boolean } = {
       if (typeof value !== 'string') {
         throw new InputError(`${path} must be text, not ${describe(value)}.`)
       }
+      if (value.includes('\u0000')) {
+        throw new InputError(`${path} cannot contain NUL bytes.`)
+      }
 
       const result = trim ? value.trim() : value
 
@@ -91,22 +94,46 @@ type Parsed<S extends Shape> = {
 }
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const MAX_UNKNOWN_DEPTH = 10
 
-export function unknownObject(): Schema<Record<string, unknown>> {
+function checkUnknownValue(value: unknown, path: string, depth: number, maxDepth: number): void {
+  if (depth > maxDepth) {
+    throw new InputError(`${path} is nested too deeply.`)
+  }
+  if (typeof value === 'string') {
+    if (value.includes('\u0000')) {
+      throw new InputError(`${path} cannot contain NUL bytes.`)
+    }
+    return
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      checkUnknownValue(value[i], `${path}[${i}]`, depth + 1, maxDepth)
+    }
+    return
+  }
+  if (typeof value === 'object' && value !== null) {
+    const record = value as Record<string, unknown>
+    for (const key of Object.keys(record)) {
+      if (FORBIDDEN_KEYS.has(key)) {
+        throw new InputError(`${path} has a forbidden field: ${key}.`)
+      }
+      checkUnknownValue(record[key], `${path}.${key}`, depth + 1, maxDepth)
+    }
+  }
+}
+
+export function unknownObject(options: { maxDepth?: number } = {}): Schema<Record<string, unknown>> {
+  const { maxDepth = MAX_UNKNOWN_DEPTH } = options
+
   return {
     parse(value, path = 'value') {
       if (typeof value !== 'object' || value === null || Array.isArray(value)) {
         throw new InputError(`${path} must be an object.`)
       }
 
-      const input = value as Record<string, unknown>
-      for (const key of Object.keys(input)) {
-        if (FORBIDDEN_KEYS.has(key)) {
-          throw new InputError(`${path} has a forbidden field: ${key}.`)
-        }
-      }
-
-      return input
+      checkUnknownValue(value, path, 0, maxDepth)
+      return value as Record<string, unknown>
     },
   }
 }

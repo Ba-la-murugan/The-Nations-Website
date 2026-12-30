@@ -11,6 +11,7 @@ import { readCache, writeCache, isFresh } from '../data/cache.ts'
 import type { ClanMember, ClanMembers } from '../clash/client.ts'
 import { normaliseTag } from '../lib/tags.ts'
 import { record } from './routes-me.ts'
+import { cleanRequiredPlainText } from './routes-announcements.ts'
 import { pathParam } from './params.ts'
 import { hit } from './rate-limit.ts'
 
@@ -220,6 +221,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     }
 
     const body = await readJson(c, object({ note: text({ min: 1, max: 200 }) }))
+    const note = cleanRequiredPlainText(body.note, 200, 'note')
 
     const limited = await hit(
       pool,
@@ -241,7 +243,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
        VALUES ($1, $2, $3, $4, $5, $6, now())
        ON CONFLICT (clan_tag, player_tag, kind) DO UPDATE SET
          note = EXCLUDED.note, name = EXCLUDED.name, by_person = EXCLUDED.by_person, at = now()`,
-      [clan, player, name, kind, body.note, viewer.personId],
+      [clan, player, name, kind, note, viewer.personId],
     )
 
     await record(pool, viewer.personId, `mark.${kind}`, `${clan}/${player}`)
