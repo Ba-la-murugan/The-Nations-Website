@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { withTransaction } from './db.ts'
 
 export type CleanupCounts = {
   sessions: number
@@ -19,11 +20,7 @@ export type CleanupCounts = {
 // change-record rows and notification events over 12 months old, and cache
 // entries older than 7 days.
 export async function cleanup(pool: Pool, now: Date = new Date()): Promise<CleanupCounts> {
-  const client = await pool.connect()
-
-  try {
-    await client.query('BEGIN')
-
+  return withTransaction(pool, async (client) => {
     const sessions = await client.query(
       'DELETE FROM sessions WHERE expires_at < $1 OR idle_expires_at < $1',
       [now],
@@ -61,11 +58,9 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
       [now],
     )
     const notificationEvents = await client.query(
-      `DELETE FROM notification_events WHERE created_at < $1::timestamptz - interval '12 months'`,
+      `DELETE FROM notification_events WHERE made_at < $1::timestamptz - interval '12 months'`,
       [now],
     )
-
-    await client.query('COMMIT')
 
     return {
       sessions: sessions.rowCount ?? 0,
@@ -79,10 +74,5 @@ export async function cleanup(pool: Pool, now: Date = new Date()): Promise<Clean
       cache: cache.rowCount ?? 0,
       notificationEvents: notificationEvents.rowCount ?? 0,
     }
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined)
-    throw error
-  } finally {
-    client.release()
-  }
+  })
 }

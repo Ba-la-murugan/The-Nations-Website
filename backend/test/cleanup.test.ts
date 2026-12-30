@@ -100,7 +100,7 @@ async function seed() {
   )
 
   await pool.query(
-    `INSERT INTO notification_events (key, created_at) VALUES
+    `INSERT INTO notification_events (event_key, made_at) VALUES
        ('old-event', $1::timestamptz - interval '13 months'),
        ('fresh-event', $1::timestamptz - interval '2 months')`,
     [NOW],
@@ -143,6 +143,9 @@ test('removes only the expired and the old rows', async () => {
 
   const caches = await pool.query<{ key: string }>('SELECT key FROM cache')
   expect(caches.rows.map((row) => row.key)).toEqual(['fresh-cache'])
+
+  const events = await pool.query<{ event_key: string }>('SELECT event_key FROM notification_events')
+  expect(events.rows.map((row) => row.event_key)).toEqual(['fresh-event'])
 })
 
 test('a second run removes nothing and is safe', async () => {

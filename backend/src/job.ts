@@ -45,9 +45,13 @@ export function startJob(pool: Pool, options: JobOptions = {}) {
       const day = at.toISOString().slice(0, 10)
 
       if (day !== lastCleanup) {
-        const counts = await cleanup(pool, at)
-        lastCleanup = day
-        logInfo('job.cleanup', { counts })
+        try {
+          const counts = await cleanup(pool, at)
+          lastCleanup = day
+          logInfo('job.cleanup', { counts })
+        } catch (error) {
+          logError('job.cleanup', error)
+        }
       }
 
       if (clash) {
