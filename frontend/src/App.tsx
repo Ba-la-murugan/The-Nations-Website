@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Component, useEffect, type ReactNode } from 'react'
 import { Navigate, Routes, Route, useLocation, useParams } from 'react-router-dom'
 import { BAND_URL, Shell } from './components/Shell'
 import { HomePage } from './pages/HomePage'
@@ -67,11 +67,67 @@ function ScrollToTop() {
   return null
 }
 
+export class ErrorBoundary extends Component<
+  { children: ReactNode; resetKey?: string },
+  { hasError: boolean }
+> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false })
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="page">
+          <div
+            className="card"
+            role="alert"
+            style={{ textAlign: 'center', maxWidth: '40rem', margin: '0 auto' }}
+          >
+            <h1>Something went wrong</h1>
+            <p className="lede" style={{ margin: 'var(--space-4) auto' }}>
+              This page ran into an unexpected problem. Reload the page or go back to the home page.
+            </p>
+            <div className="row" style={{ justifyContent: 'center', gap: 'var(--space-3)' }}>
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => window.location.reload()}
+              >
+                Reload page
+              </button>
+              <a href="/" className="button">
+                Back to home
+              </a>
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    return this.props.children
+  }
+}
+
+function RouteErrorBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>
+}
+
 export function App() {
   return (
     <Shell>
       <ScrollToTop />
-      <Routes>
+      <RouteErrorBoundary>
+        <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/band" element={<BandRedirectPage />} />
         <Route path="/about" element={<AboutPage />} />
@@ -116,7 +172,8 @@ export function App() {
         <Route path="/app/admin/health" element={<AdminHealthPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+        </Routes>
+      </RouteErrorBoundary>
     </Shell>
   )
 }

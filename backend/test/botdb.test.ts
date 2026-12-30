@@ -41,23 +41,85 @@ describe('botdb', () => {
     await expect(assertContract(broken)).rejects.toMatchObject({ status: 503 })
   })
 
-  it('reads board rows and maps them to BoardSnapshot for the job', async () => {
-    const checked = new Date('2026-12-09T00:00:00.000Z')
+  it('reads board rows, prefers board_checked_at from bot.settings, and skips invalid rows safely', async () => {
+    const rowChecked = new Date('2026-12-09T00:00:00.000Z')
+    const settingChecked = '2026-12-09T01:30:00.000Z'
+    let boardCheckedSetting: string | null = settingChecked
+
     const pool = fakePool((sql) => {
-      if (sql.includes('bot.settings')) return { rows: [{ value: '1' }] }
+      if (sql.includes("name = 'site_contract'")) return { rows: [{ value: '1' }] }
+      if (sql.includes("name = 'board_checked_at'")) {
+        return { rows: boardCheckedSetting === null ? [] : [{ value: boardCheckedSetting }] }
+      }
       if (sql.includes('bot.board')) {
         return {
           rows: [
             {
-              tag: '#M1A',
-              name: 'Nations M1',
+              tag: '#2PP8Q9V0',
+              name: 'Nations\u0007 M1  ',
               league: 'Master 1',
               filled: 26,
               spots: 30,
               state: 'open',
               cwl_month: '2026-12',
               sort_order: 1,
-              checked_at: checked,
+              checked_at: rowChecked,
+            },
+            // Invalid rows that must be skipped without crashing or passing nulls.
+            {
+              tag: '#INVALID1',
+              name: 'Bad tag',
+              league: 'Master 1',
+              filled: 10,
+              spots: 30,
+              state: 'open',
+              cwl_month: '2026-12',
+              sort_order: 2,
+              checked_at: rowChecked,
+            },
+            {
+              tag: '#2PP8Q9V2',
+              name: null,
+              league: 'Master 1',
+              filled: 10,
+              spots: 30,
+              state: 'open',
+              cwl_month: '2026-12',
+              sort_order: 3,
+              checked_at: rowChecked,
+            },
+            {
+              tag: '#2PP8Q9V8',
+              name: 'Bad state',
+              league: 'Master 1',
+              filled: 10,
+              spots: 30,
+              state: 'bogus',
+              cwl_month: '2026-12',
+              sort_order: 4,
+              checked_at: rowChecked,
+            },
+            {
+              tag: '#2PP8Q9V9',
+              name: 'Bad spots',
+              league: 'Master 1',
+              filled: null,
+              spots: 99,
+              state: 'open',
+              cwl_month: '2026-12',
+              sort_order: 5,
+              checked_at: rowChecked,
+            },
+            {
+              tag: '#2PP8Q9VP',
+              name: 'Bad timestamp',
+              league: 'Master 1',
+              filled: 5,
+              spots: 30,
+              state: 'open',
+              cwl_month: '2026-12',
+              sort_order: 6,
+              checked_at: null,
             },
           ],
         }
@@ -66,20 +128,31 @@ describe('botdb', () => {
     })
 
     const board = await readBoard(pool)
-    expect(board.checkedAt).toBe('2026-12-09T00:00:00.000Z')
+    expect(board.checkedAt).toBe(settingChecked)
     expect(board.rows).toHaveLength(1)
     expect(board.rows[0]).toMatchObject({
-      tag: '#M1A',
+      tag: '#2PP8Q9V0',
       name: 'Nations M1',
+      league: 'Master 1',
       state: 'open',
       spots: 30,
       filled: 26,
       position: 1,
     })
 
+    // When board_checked_at is absent, fall back to max valid row checked_at.
+    boardCheckedSetting = null
+    const fallbackBoard = await readBoard(pool)
+    expect(fallbackBoard.checkedAt).toBe('2026-12-09T00:00:00.000Z')
+
+    // Invalid board_checked_at setting values also fall back safely.
+    boardCheckedSetting = '1'
+    const invalidSettingBoard = await readBoard(pool)
+    expect(invalidSettingBoard.checkedAt).toBe('2026-12-09T00:00:00.000Z')
+
     const snapshot = await readBoardSnapshot(pool)
     expect(snapshot?.rows[0]).toMatchObject({
-      clanTag: '#M1A',
+      clanTag: '#2PP8Q9V0',
       clanName: 'Nations M1',
       freeSpots: 4,
     })

@@ -154,8 +154,8 @@ export function CwlBoardPage() {
 
   const checkedAt = data?.checkedAt ?? null
   const age = ageInMs(checkedAt)
-  const stale = age !== null && age > STALE_AFTER_MS
-  const dead = age !== null && age > DEAD_AFTER_MS
+  const stale = Boolean(data) && (age === null || age > STALE_AFTER_MS)
+  const dead = Boolean(data) && (age === null || age > DEAD_AFTER_MS)
 
   if (state) {
     const gate = <Gate state={state} error={error} onRetry={reload} />
@@ -308,7 +308,12 @@ export function CwlBoardPage() {
 
         <p className="hint" style={{ marginTop: '16px' }}>
           Refreshes every minute while open.{' '}
-          {checkedAt ? (stale ? `Data from ${formatDateTime(checkedAt)}` : `Checked ${timeAgo(checkedAt)}`) : 'Last check: unknown'}.
+          {checkedAt && age !== null
+            ? stale
+              ? `Data from ${formatDateTime(checkedAt)}`
+              : `Checked ${timeAgo(checkedAt)}`
+            : 'Last check: unknown'}
+          .
         </p>
       </div>
     </AppLayout>

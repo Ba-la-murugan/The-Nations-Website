@@ -51,21 +51,53 @@ export type BotAdminPayload = {
 const COMMAND_NAME_RE = /^[a-z0-9_]{1,32}$/
 const TH_NAME_RE = /^th(\d+)$/
 const RESERVED_TH_COMMAND_RE = /^(?:cwl)?th\d+$/i
+const BOARD_TAG_RE = /^#[0289PYLQGRJCUV]{3,15}$/
+const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/
 const MAX_CUSTOM_COMMANDS = 50
 const COC_LINK_PREFIX = 'https://link.clashofclans.com/'
 // eslint-disable-next-line no-control-regex
 const NON_LINEBREAK_CONTROL_RE = /[\u0000-\u0009\u000b-\u001f\u007f]/
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS_GLOBAL_RE = /[\u0000-\u001f\u007f]/g
 
 function botUnavailable(): HttpError {
   return new HttpError(503, "The bot's data is not available right now.", 'bot-unavailable')
 }
 
-function normaliseState(raw: string): BoardState {
+function parseBoardState(raw: unknown): BoardState | null {
+  if (typeof raw !== 'string') return null
   const lower = raw.trim().toLowerCase()
-  if (VALID_STATES.has(lower as BoardState)) return lower as BoardState
-  return 'no_data'
+  return VALID_STATES.has(lower as BoardState) ? (lower as BoardState) : null
+}
+
+function cleanBoardText(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null
+  const cleaned = value.replace(CONTROL_CHARS_GLOBAL_RE, ' ').replace(/\s+/g, ' ').trim()
+  return cleaned.length > 0 ? cleaned.slice(0, max) : null
+}
+
+function parseBoardInt(value: unknown, min: number, max: number): number | null {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= min && value <= max ? value : null
+  }
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim())
+    return Number.isSafeInteger(parsed) && parsed >= min && parsed <= max ? parsed : null
+  }
+  return null
+}
+
+function parseIsoTimestamp(value: unknown): string | null {
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value.toISOString() : null
+  }
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!ISO_TIMESTAMP_RE.test(trimmed)) return null
+  const parsed = new Date(trimmed)
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null
 }
 
 export function isValidClashLink(url: string): boolean {
@@ -119,44 +151,80 @@ export async function readBoard(pool: Pool): Promise<BoardData> {
   await assertContract(pool)
 
   try {
-    const result = await pool.query<{
-      tag: string
-      name: string
-      league: string
-      filled: number
-      spots: number
-      state: string
-      cwl_month: string
-      sort_order: number
-      checked_at: Date | string
-    }>(
-      `SELECT tag, name, league, filled, spots, state, cwl_month, sort_order, checked_at
-       FROM bot.board
-       ORDER BY sort_order ASC, name ASC`,
-    )
+    const [boardSettingRes, result] = await Promise.all([
+      pool.query<{ value: unknown }>(
+        "SELECT value FROM bot.settings WHERE name = 'board_checked_at'",
+      ),
+      pool.query<{
+        tag: unknown
+        name: unknown
+        league: unknown
+        filled: unknown
+        spots: unknown
+        state: unknown
+        cwl_month: unknown
+        sort_order: unknown
+        checked_at: unknown
+      }>(
+        `SELECT tag, name, league, filled, spots, state, cwl_month, sort_order, checked_at
+         FROM bot.board
+         ORDER BY sort_order ASC, name ASC`,
+      ),
+    ])
 
     let latestMs = 0
-    const rows: BoardRow[] = result.rows.map((row) => {
-      const checked = new Date(row.checked_at)
-      const ms = checked.getTime()
-      if (Number.isFinite(ms) && ms > latestMs) latestMs = ms
+    const rows: BoardRow[] = []
 
-      return {
-        tag: row.tag,
-        name: row.name,
-        league: row.league,
-        position: Number(row.sort_order),
-        state: normaliseState(row.state),
-        spots: Number(row.spots),
-        filled: Number(row.filled),
-        month: row.cwl_month,
-        savedAt: checked.toISOString(),
+    for (const row of result.rows) {
+      const tag =
+        typeof row.tag === 'string'
+          ? row.tag.trim().toUpperCase().replace(/^#?/, '#')
+          : ''
+      const name = cleanBoardText(row.name, 40)
+      const league = cleanBoardText(row.league, 40)
+      const state = parseBoardState(row.state)
+      const spots = parseBoardInt(row.spots, 0, 50)
+      const filled = parseBoardInt(row.filled, 0, 50)
+      const position =
+        row.sort_order === null || row.sort_order === undefined
+          ? 0
+          : parseBoardInt(row.sort_order, 0, 10_000)
+      const savedAt = parseIsoTimestamp(row.checked_at)
+
+      if (
+        !BOARD_TAG_RE.test(tag) ||
+        !name ||
+        !league ||
+        !state ||
+        spots === null ||
+        filled === null ||
+        position === null ||
+        !savedAt
+      ) {
+        continue
       }
-    })
+
+      const ms = new Date(savedAt).getTime()
+      if (ms > latestMs) latestMs = ms
+
+      rows.push({
+        tag,
+        name,
+        league,
+        position,
+        state,
+        spots,
+        filled,
+        month: cleanBoardText(row.cwl_month, 20) ?? '',
+        savedAt,
+      })
+    }
+
+    const settingCheckedAt = parseIsoTimestamp(boardSettingRes.rows[0]?.value)
 
     return {
       rows,
-      checkedAt: latestMs > 0 ? new Date(latestMs).toISOString() : null,
+      checkedAt: settingCheckedAt ?? (latestMs > 0 ? new Date(latestMs).toISOString() : null),
     }
   } catch (error) {
     if (error instanceof HttpError) throw error
