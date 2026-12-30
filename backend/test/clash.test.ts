@@ -5,6 +5,8 @@ import {
   parsePlayer,
   parseWar,
   parseWarLog,
+  ClashNotFound,
+  ClashPrivate,
   ClashUnavailable,
 } from '../src/clash/client.ts'
 import { homeClanData } from '../src/clash/home.ts'
@@ -92,6 +94,33 @@ test('a war log leaves out entries that are not regular wars', () => {
 
   expect(log).toHaveLength(1)
   expect(log[0]).toMatchObject({ result: 'win', stars: 45, opponentName: 'Rivals' })
+  expect(parseWarLog({ items: [] })).toEqual([])
+  expect(() => parseWarLog(null)).toThrow(ClashUnavailable)
+  expect(() => parseWarLog({})).toThrow(ClashUnavailable)
+  expect(() => parseWarLog({ items: 'bad' })).toThrow(ClashUnavailable)
+})
+
+test('getWarLog distinguishes HTTP 403 private war logs from 404 and upstream/malformed errors', async () => {
+  function clientWith(status: number, body: unknown) {
+    return createClashClient({
+      apiKey: 'test-key',
+      baseUrl: 'https://game.test/v1',
+      fetchImpl: (async () => new Response(JSON.stringify(body), { status })) as typeof fetch,
+    })
+  }
+
+  await expect(clientWith(403, { reason: 'accessDenied' }).getWarLog('#QPGPQ0RP')).rejects.toBeInstanceOf(
+    ClashPrivate,
+  )
+  await expect(clientWith(404, { reason: 'notFound' }).getWarLog('#QPGPQ0RP')).rejects.toBeInstanceOf(
+    ClashNotFound,
+  )
+  await expect(clientWith(503, { reason: 'outage' }).getWarLog('#QPGPQ0RP')).rejects.toBeInstanceOf(
+    ClashUnavailable,
+  )
+  await expect(clientWith(200, { unexpected: true }).getWarLog('#QPGPQ0RP')).rejects.toBeInstanceOf(
+    ClashUnavailable,
+  )
 })
 
 test('a player answer includes the clan, rank, and safe Clash icon URLs', () => {
@@ -197,7 +226,7 @@ test('verifyPlayerToken returns false only on 404 or 200 non-ok and throws Clash
 })
 
 // A tiny cache stand-in: the real table's shape, without a database.
-function memoryPool() {
+function memoryPool(now: () => Date = () => new Date()) {
   const rows = new Map<string, { value: unknown; fetchedAt: Date }>()
 
   return {
@@ -210,7 +239,7 @@ function memoryPool() {
         }
 
         if (sql.includes('INSERT INTO cache')) {
-          rows.set(String(params[0]), { value: JSON.parse(String(params[1])), fetchedAt: new Date() })
+          rows.set(String(params[0]), { value: JSON.parse(String(params[1])), fetchedAt: now() })
           return { rows: [] }
         }
 
@@ -220,8 +249,10 @@ function memoryPool() {
   }
 }
 
-test('live clan data is cached, and the saved value stands when the game fails', async () => {
-  const memory = memoryPool()
+test('live clan data is cached, and stale fallback data older than 1 hour is not labelled live', async () => {
+  const baseTime = new Date('2026-12-10T12:00:00.000Z')
+  let clock = baseTime
+  const memory = memoryPool(() => clock)
   let working = true
 
   const client = {
@@ -248,14 +279,23 @@ test('live clan data is cached, and the saved value stands when the game fails',
     verifyPlayerToken: async () => true,
   }
 
-  const first = await homeClanData(memory.pool, client, ['#QPGPQ0RP'])
+  const first = await homeClanData(memory.pool, client, ['#QPGPQ0RP'], clock)
   expect(first.live).toBe(true)
   expect(first.clans[0]).toMatchObject({ members: 48, warState: 'inWar', warStateLabel: 'Battle day' })
 
+  // Within the 1-hour freshness window, cached data is still live even if upstream fails.
   working = false
-  const second = await homeClanData(memory.pool, client, ['#QPGPQ0RP'])
-  expect(second.live).toBe(true)
-  expect(second.clans[0].members).toBe(48)
+  clock = new Date(baseTime.getTime() + 30 * 60 * 1000)
+  const freshCache = await homeClanData(memory.pool, client, ['#QPGPQ0RP'], clock)
+  expect(freshCache.live).toBe(true)
+  expect(freshCache.clans[0].members).toBe(48)
+
+  // Past the 1-hour window when upstream fails, saved data stands with its old time and live: false.
+  clock = new Date(baseTime.getTime() + 2 * 60 * 60 * 1000)
+  const staleCache = await homeClanData(memory.pool, client, ['#QPGPQ0RP'], clock)
+  expect(staleCache.live).toBe(false)
+  expect(staleCache.fetchedAt).toBe(baseTime.toISOString())
+  expect(staleCache.clans[0].members).toBe(48)
 })
 
 test('without a game client the public list stays empty instead of inventing numbers', async () => {

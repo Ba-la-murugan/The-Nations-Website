@@ -30,6 +30,16 @@ export function cleanRequiredPlainText(value: string, max: number, label = 'text
   return cleaned
 }
 
+async function enforceAnnounceLimit(pool: Pool, personId: string, now: Date): Promise<void> {
+  const limited = await hit(
+    pool,
+    `announce:${personId}`,
+    { limit: 20, windowMs: 60 * 60 * 1000 },
+    now,
+  )
+  if (!limited.allowed) throw new HttpError(429, 'Too many announcements this hour.')
+}
+
 export function registerAnnouncementRoutes(app: Hono<Env>, pool: Pool, services: Services): void {
   defineRoute(app, 'POST', '/api/leaders/announcements', async (c) => {
     const viewer = c.get('viewer')!
@@ -37,13 +47,7 @@ export function registerAnnouncementRoutes(app: Hono<Env>, pool: Pool, services:
     const title = cleanRequiredPlainText(body.title, 120, 'title')
     const textBody = cleanRequiredPlainText(body.text, 4_000, 'text')
 
-    const limited = await hit(
-      pool,
-      `announce:${viewer.personId}`,
-      { limit: 20, windowMs: 60 * 60 * 1000 },
-      services.now(),
-    )
-    if (!limited.allowed) throw new HttpError(429, 'Too many announcements this hour.')
+    await enforceAnnounceLimit(pool, viewer.personId, services.now())
 
     const id = randomUUID()
 
@@ -75,6 +79,8 @@ export function registerAnnouncementRoutes(app: Hono<Env>, pool: Pool, services:
     const title = cleanRequiredPlainText(body.title, 120, 'title')
     const textBody = cleanRequiredPlainText(body.text, 4_000, 'text')
 
+    await enforceAnnounceLimit(pool, viewer.personId, services.now())
+
     const result = await pool.query(
       `UPDATE announcements SET title = $2, body = $3, edited_at = now()
         WHERE id = $1 AND removed_at IS NULL`,
@@ -90,6 +96,8 @@ export function registerAnnouncementRoutes(app: Hono<Env>, pool: Pool, services:
   defineRoute(app, 'DELETE', '/api/leaders/announcements/:id', async (c) => {
     const viewer = c.get('viewer')!
     const id = pathParam(c, 'id')
+
+    await enforceAnnounceLimit(pool, viewer.personId, services.now())
 
     const result = await pool.query(
       'UPDATE announcements SET removed_at = now() WHERE id = $1 AND removed_at IS NULL',

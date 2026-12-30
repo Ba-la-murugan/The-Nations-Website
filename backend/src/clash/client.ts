@@ -70,6 +70,13 @@ export class ClashNotFound extends ClashUnavailable {
   }
 }
 
+export class ClashPrivate extends ClashUnavailable {
+  constructor(message = 'That war log is private.') {
+    super(message)
+    this.name = 'ClashPrivate'
+  }
+}
+
 const TAG = /^#[0289PYLQGRJCUV]{3,15}$/
 const WAR_STATES: WarState[] = ['preparation', 'inWar', 'warEnded', 'notInWar']
 
@@ -222,7 +229,9 @@ export function parsePlayer(value: unknown): PlayerInfo | null {
 }
 
 export function parseWarLog(value: unknown): WarLogEntry[] {
-  if (!isRecord(value) || !Array.isArray(value.items)) return []
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw new ClashUnavailable('The game sent a war log the site could not read.')
+  }
 
   const rows: WarLogEntry[] = []
 
@@ -346,6 +355,8 @@ export function createClashClient(options: ClashOptions): ClashClient {
       if (!response.ok) {
         // 404 is a real answer (an unknown tag); the caller treats it as no data.
         if (response.status === 404) throw new ClashNotFound('The game does not know that tag.')
+        // 403 indicates access denied in the game API (for example, a private war log).
+        if (response.status === 403) throw new ClashPrivate('That clan data is private.')
         throw new ClashUnavailable('The game answered with a problem.')
       }
 

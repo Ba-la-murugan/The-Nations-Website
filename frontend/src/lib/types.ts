@@ -1,6 +1,6 @@
 export type Overview = {
   clans: number
-  members: number
+  members?: number
   fetchedAt: string | null
   live: boolean
 }

@@ -21,7 +21,7 @@ import {
 import { pathParam } from './params.ts'
 import { hit } from './rate-limit.ts'
 import { record } from './routes-me.ts'
-import type { WarLogEntry } from '../clash/client.ts'
+import { ClashPrivate, type ClanInfo, type ClashClient, type WarLogEntry } from '../clash/client.ts'
 
 const LEAGUES = ['Master 1', 'Master 2', 'Master 3'] as const
 const ONE_HOUR = 60 * 60 * 1000
@@ -41,6 +41,32 @@ type WarClan = {
   wars: WarLogEntry[]
 }
 
+type CachedWarLog = WarLogEntry[] | { private: boolean; wars: WarLogEntry[] }
+
+function unpackCachedWarLog(value: CachedWarLog): { private: boolean; wars: WarLogEntry[] } {
+  if (Array.isArray(value)) return { private: false, wars: value }
+  return {
+    private: Boolean(value.private),
+    wars: Array.isArray(value.wars) ? value.wars : [],
+  }
+}
+
+async function knownClanName(pool: Pool, clash: ClashClient, tag: string): Promise<string> {
+  try {
+    const cachedClan = await readCache<ClanInfo>(pool, `clan:v3:${tag}`)
+    if (cachedClan?.value?.name) return cachedClan.value.name
+  } catch {
+    // Ignore cache read failures and fall back to the live clan lookup.
+  }
+
+  try {
+    const clan = await clash.getClan(tag)
+    return clan.name
+  } catch {
+    return ''
+  }
+}
+
 export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Services): void {
   defineRoute(app, 'GET', '/api/reps/clan-weights-link', (c) => c.json({ url: services.config.clanWeightsLink }))
   defineRoute(app, 'GET', '/api/cwl-team/weights-link', (c) => c.json({ url: services.config.warWeightsLink }))
@@ -53,24 +79,34 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
     const clans = await Promise.all(
       services.config.homeClanTags.map(async (tag): Promise<WarClan | null> => {
         const key = `warlog:${tag}`
+        const name = await knownClanName(pool, services.clash!, tag)
 
-        let cached: { value: WarLogEntry[]; fetchedAt: Date } | null = null
+        let cached: { value: CachedWarLog; fetchedAt: Date } | null = null
         try {
-          cached = await readCache<WarLogEntry[]>(pool, key)
+          cached = await readCache<CachedWarLog>(pool, key)
         } catch {
           cached = null
         }
 
         if (cached && isFresh(cached.fetchedAt, ONE_HOUR, now)) {
-          return summarise(tag, cached.value, false)
+          const unpacked = unpackCachedWarLog(cached.value)
+          return summarise(tag, name, unpacked.wars, unpacked.private)
         }
 
         try {
           const wars = await services.clash!.getWarLog(tag)
-          await writeCache(pool, key, wars).catch(() => undefined)
-          return summarise(tag, wars, false)
-        } catch {
-          return cached ? summarise(tag, cached.value, false) : null
+          await writeCache(pool, key, { private: false, wars }).catch(() => undefined)
+          return summarise(tag, name, wars, false)
+        } catch (error) {
+          if (error instanceof ClashPrivate) {
+            await writeCache(pool, key, { private: true, wars: [] }).catch(() => undefined)
+            return summarise(tag, name, [], true)
+          }
+          if (cached) {
+            const unpacked = unpackCachedWarLog(cached.value)
+            return summarise(tag, name, unpacked.wars, unpacked.private)
+          }
+          return null
         }
       }),
     )
@@ -213,7 +249,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
   })
 }
 
-function summarise(tag: string, wars: WarLogEntry[], privateLog: boolean): WarClan {
+function summarise(tag: string, name: string, wars: WarLogEntry[], privateLog: boolean): WarClan {
   const record = { wins: 0, losses: 0, ties: 0 }
   for (const war of wars) {
     if (war.result === 'win') record.wins += 1
@@ -221,5 +257,5 @@ function summarise(tag: string, wars: WarLogEntry[], privateLog: boolean): WarCl
     else record.ties += 1
   }
 
-  return { tag, name: '', private: privateLog, record, wars }
+  return { tag, name, private: privateLog, record, wars }
 }

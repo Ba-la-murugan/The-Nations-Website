@@ -3,7 +3,7 @@ import { Check, Copy } from 'lucide-react'
 import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { ClanBadge, ErrorState, LoadingBlock, PageHeader } from '../components/ui'
 import { HOME_CLANS } from '../content/site'
-import { clanLink, cleanText } from '../lib/format'
+import { clanLink, cleanText, formatDateTime } from '../lib/format'
 import { useApi } from '../lib/useApi'
 import type { PublicClans } from '../lib/types'
 
@@ -36,10 +36,20 @@ const STATE_TONE = {
   unknown: 'muted',
 } as const
 
+const CLAN_FRESH_MS = 60 * 60 * 1000
+
+function isFreshLive(live: boolean | undefined, fetchedAt: string | null | undefined): boolean {
+  if (live !== true || !fetchedAt) return false
+  const parsed = Date.parse(fetchedAt)
+  if (!Number.isFinite(parsed)) return false
+  return Date.now() - parsed <= CLAN_FRESH_MS
+}
+
 export function ClansPage() {
   const { data, error, loading, reload } = useApi<PublicClans>('/api/public/clans')
 
   const liveByTag = new Map((data?.clans ?? []).map((clan) => [clan.tag.toUpperCase(), clan]))
+  const isLive = isFreshLive(data?.live, data?.fetchedAt)
 
   return (
     <div className="page">
@@ -51,9 +61,11 @@ export function ClansPage() {
       <p className="hint" role="status" style={{ marginBottom: 'var(--space-6)' }}>
         {loading
           ? 'Loading live clan data.'
-          : data?.live
+          : isLive
             ? 'Live data from the game.'
-            : 'Live data is unavailable right now. Clan names and tags are still shown.'}
+            : data?.fetchedAt
+              ? `Live data is unavailable right now. Showing cached clan data from ${formatDateTime(data.fetchedAt)}.`
+              : 'Live data is unavailable right now. Clan names and tags are still shown.'}
       </p>
 
       {error && !data ? (
@@ -99,7 +111,7 @@ export function ClansPage() {
 
                 {description ? (
                   <p className="clan-desc">{description}</p>
-                ) : !data?.live ? (
+                ) : !isLive ? (
                   <p className="clan-desc clan-desc--muted">In-game description unavailable right now.</p>
                 ) : null}
 

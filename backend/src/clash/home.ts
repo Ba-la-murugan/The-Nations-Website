@@ -95,7 +95,7 @@ export async function homeClanData(
   now: Date = new Date(),
 ): Promise<HomeData> {
   const results = await Promise.all(
-    tags.map(async (tag): Promise<ClanView | null> => {
+    tags.map(async (tag): Promise<{ view: ClanView; fresh: boolean } | null> => {
       const clan = client
         ? await cachedOrFetch<ClanInfo>(
             pool,
@@ -123,26 +123,33 @@ export async function homeClanData(
       }
 
       return {
-        tag,
-        name: clan.value.name,
-        members: clan.value.members,
-        warState: war?.value.state ?? 'notInWar',
-        warStateLabel: warLabel(war?.value.state ?? 'notInWar'),
-        warEndTime: war?.value.endTime ?? null,
-        badgeUrl: clan.value.badgeUrl ?? null,
-        description: clan.value.description ?? null,
-        leader: clan.value.leader ?? null,
-        coLeaders: Array.isArray(clan.value.coLeaders) ? clan.value.coLeaders : [],
-        fetchedAt: clan.fetchedAt.toISOString(),
+        fresh: clan.fresh,
+        view: {
+          tag,
+          name: clan.value.name,
+          members: clan.value.members,
+          warState: war?.value.state ?? 'notInWar',
+          warStateLabel: warLabel(war?.value.state ?? 'notInWar'),
+          warEndTime: war?.value.endTime ?? null,
+          badgeUrl: clan.value.badgeUrl ?? null,
+          description: clan.value.description ?? null,
+          leader: clan.value.leader ?? null,
+          coLeaders: Array.isArray(clan.value.coLeaders) ? clan.value.coLeaders : [],
+          fetchedAt: clan.fetchedAt.toISOString(),
+        },
       }
     }),
   )
 
-  const clans = results.filter((clan): clan is ClanView => clan !== null)
+  const entries = results.filter(
+    (entry): entry is { view: ClanView; fresh: boolean } => entry !== null,
+  )
+  const clans = entries.map((entry) => entry.view)
   const newest = clans.reduce<string | null>((latest, clan) => {
     if (!clan.fetchedAt) return latest
     return !latest || clan.fetchedAt > latest ? clan.fetchedAt : latest
   }, null)
+  const live = entries.length > 0 && entries.every((entry) => entry.fresh)
 
-  return { clans, fetchedAt: newest, live: clans.length > 0 }
+  return { clans, fetchedAt: newest, live }
 }

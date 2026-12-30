@@ -4,6 +4,7 @@ import type { Pool } from 'pg'
 import { createApp } from '../src/app.ts'
 import { migrate } from '../src/migrations.ts'
 import { createSession } from '../src/auth/sessions.ts'
+import { ClashPrivate, ClashUnavailable } from '../src/clash/client.ts'
 import { createTestPool, emptyDatabase } from './helpers.ts'
 
 const HOME = '#QPGPQ0RP'
@@ -51,7 +52,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await pool.query(
-    'TRUNCATE people, sessions, rosters, roster_players, player_marks, cwl_guide, cache, change_record, rate_limits CASCADE',
+    'TRUNCATE people, sessions, rosters, roster_players, player_marks, announcements, notifications, cwl_guide, cache, change_record, rate_limits CASCADE',
   )
   await pool.query(
     `INSERT INTO cwl_guide (league, town_hall) VALUES ('Master 1', 18), ('Master 2', 8)`,
@@ -90,7 +91,7 @@ test('a rep reads the last wars and the Clan Weights link', async () => {
   const wars = await instance.request('/api/reps/wars', { headers: { Cookie: rep.cookie } })
   expect(wars.status).toBe(200)
   expect(await wars.json()).toMatchObject({
-    clans: [{ tag: HOME, record: { wins: 1, losses: 0, ties: 0 } }],
+    clans: [{ tag: HOME, name: 'Blast', private: false, record: { wins: 1, losses: 0, ties: 0 } }],
   })
 
   const link = await instance.request('/api/reps/clan-weights-link', { headers: { Cookie: rep.cookie } })
@@ -301,4 +302,112 @@ test('admin users and roles compute game level using services.now() instead of S
   })
   expect(rolesExpired.status).toBe(200)
   expect(((await rolesExpired.json()) as { people: { level: string }[] }).people[0]?.level).toBe('guest')
+})
+
+test('reps wars maps private war logs with known clan name and avoids caching malformed upstream errors', async () => {
+  const rep = await person('rep', false)
+
+  // Private war log (HTTP 403 -> ClashPrivate) stays in the response with private: true and cached clan name.
+  await pool.query(
+    `INSERT INTO cache (key, value, fetched_at) VALUES ($1, $2::jsonb, now())`,
+    [`clan:v3:${HOME}`, JSON.stringify({ tag: HOME, name: 'The Nations Alpha', members: 45 })],
+  )
+
+  const privateApp = createApp(pool, {
+    servePages: false,
+    config: { homeClanTags: [HOME] },
+    clash: {
+      ...clash,
+      getWarLog: async () => {
+        throw new ClashPrivate()
+      },
+    },
+  })
+
+  const privateRes = await privateApp.request('/api/reps/wars', { headers: { Cookie: rep.cookie } })
+  expect(privateRes.status).toBe(200)
+  expect(await privateRes.json()).toEqual({
+    clans: [
+      {
+        tag: HOME,
+        name: 'The Nations Alpha',
+        private: true,
+        record: { wins: 0, losses: 0, ties: 0 },
+        wars: [],
+      },
+    ],
+  })
+
+  // Malformed / unavailable war log must NOT be cached as "0 wars" for an hour.
+  await pool.query('DELETE FROM cache WHERE key = $1', [`warlog:${HOME}`])
+  let failOnce = true
+  const flakyApp = createApp(pool, {
+    servePages: false,
+    config: { homeClanTags: [HOME] },
+    clash: {
+      ...clash,
+      getWarLog: async () => {
+        if (failOnce) {
+          failOnce = false
+          throw new ClashUnavailable('malformed')
+        }
+        return clash.getWarLog()
+      },
+    },
+  })
+
+  const failed = await flakyApp.request('/api/reps/wars', { headers: { Cookie: rep.cookie } })
+  expect(failed.status).toBe(503)
+
+  const recovered = await flakyApp.request('/api/reps/wars', { headers: { Cookie: rep.cookie } })
+  expect(recovered.status).toBe(200)
+  expect(await recovered.json()).toMatchObject({
+    clans: [{ tag: HOME, name: 'The Nations Alpha', private: false, record: { wins: 1 } }],
+  })
+})
+
+test('announcement PUT and DELETE share the 20/hour per-leader rate limit with POST', async () => {
+  const fixedNow = new Date('2026-12-10T12:00:00.000Z')
+  const instance = app({}, () => fixedNow)
+  const first = await person('rep', false)
+  const second = await person('rep', false)
+
+  const created = await instance.request('/api/leaders/announcements', {
+    method: 'POST',
+    headers: { Cookie: first.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Initial', text: 'Body' }),
+  })
+  expect(created.status).toBe(201)
+  const { announcement } = (await created.json()) as { announcement: { id: string } }
+
+  // 19 edits bring the total to 20 mutations this hour.
+  for (let i = 0; i < 19; i += 1) {
+    const edited = await instance.request(`/api/leaders/announcements/${announcement.id}`, {
+      method: 'PUT',
+      headers: { Cookie: first.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: `Edit ${i}`, text: 'Body' }),
+    })
+    expect(edited.status).toBe(200)
+  }
+
+  // 21st request (PUT or DELETE) hits 429.
+  const limitedPut = await instance.request(`/api/leaders/announcements/${announcement.id}`, {
+    method: 'PUT',
+    headers: { Cookie: first.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Too many', text: 'Body' }),
+  })
+  expect(limitedPut.status).toBe(429)
+
+  const limitedDelete = await instance.request(`/api/leaders/announcements/${announcement.id}`, {
+    method: 'DELETE',
+    headers: { Cookie: first.cookie },
+  })
+  expect(limitedDelete.status).toBe(429)
+
+  // Another leader still has their own bucket and can delete it.
+  const otherDelete = await instance.request(`/api/leaders/announcements/${announcement.id}`, {
+    method: 'DELETE',
+    headers: { Cookie: second.cookie },
+  })
+  expect(otherDelete.status).toBe(200)
 })

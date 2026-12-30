@@ -3,7 +3,7 @@ import { ArrowRight, LogIn } from 'lucide-react'
 import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { ClanBadge, EmptyState } from '../components/ui'
 import { HOME_CLANS } from '../content/site'
-import { clanLink, cleanText } from '../lib/format'
+import { clanLink, cleanText, formatDateTime } from '../lib/format'
 import { useSession } from '../lib/session'
 import { useApi } from '../lib/useApi'
 import type { Overview, PublicClans } from '../lib/types'
@@ -23,6 +23,15 @@ const HIGHLIGHTS = [
   },
 ] as const
 
+const CLAN_FRESH_MS = 60 * 60 * 1000
+
+function isFreshLive(live: boolean | undefined, fetchedAt: string | null | undefined): boolean {
+  if (live !== true || !fetchedAt) return false
+  const parsed = Date.parse(fetchedAt)
+  if (!Number.isFinite(parsed)) return false
+  return Date.now() - parsed <= CLAN_FRESH_MS
+}
+
 export function HomePage() {
   const { viewer } = useSession()
   const overview = useApi<Overview>('/api/public/overview')
@@ -31,8 +40,12 @@ export function HomePage() {
   const liveByTag = new Map((clansApi.data?.clans ?? []).map((clan) => [clan.tag.toUpperCase(), clan]))
   const clanCount = overview.data?.clans ?? HOME_CLANS.length
   const memberCount = overview.data?.members
-  const live = overview.data?.live === true
-  const memberText = overview.loading || memberCount === undefined ? '…' : memberCount.toLocaleString('en-US')
+  const live = isFreshLive(overview.data?.live, overview.data?.fetchedAt)
+  const clansLive = isFreshLive(clansApi.data?.live, clansApi.data?.fetchedAt)
+  const memberText =
+    overview.loading || !live || memberCount === undefined
+      ? '…'
+      : memberCount.toLocaleString('en-US')
 
   return (
     <div className="landing theme-dark">
@@ -57,7 +70,9 @@ export function HomePage() {
             <p className="landing-hero__note" role="status">
               {overview.loading
                 ? 'Loading live clan numbers from the game.'
-                : 'Live clan data is unavailable right now. Showing the family directory.'}
+                : overview.data?.fetchedAt
+                  ? `Live clan data is unavailable right now. Last updated ${formatDateTime(overview.data.fetchedAt)}.`
+                  : 'Live clan data is unavailable right now. Showing the family directory.'}
             </p>
           ) : null}
         </section>
@@ -115,7 +130,7 @@ export function HomePage() {
                             >
                               {clan.tag}
                             </a>
-                            {liveClan ? ` · ${liveClan.members}/50` : ''}
+                            {clansLive && liveClan ? ` · ${liveClan.members}/50` : ''}
                           </p>
                         </div>
                       </div>
