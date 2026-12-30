@@ -19,11 +19,19 @@ import {
   updateBotCommand,
 } from '../data/botdb.ts'
 import { pathParam } from './params.ts'
+import { hit } from './rate-limit.ts'
 import { record } from './routes-me.ts'
 import type { WarLogEntry } from '../clash/client.ts'
 
 const LEAGUES = ['Master 1', 'Master 2', 'Master 3'] as const
 const ONE_HOUR = 60 * 60 * 1000
+
+async function enforceBotLimit(pool: Pool, personId: string, now: Date): Promise<void> {
+  const limited = await hit(pool, `bot:${personId}`, { limit: 30, windowMs: 3_600_000 }, now)
+  if (!limited.allowed) {
+    throw new HttpError(429, 'Too many bot changes this hour.')
+  }
+}
 
 type WarClan = {
   tag: string
@@ -87,6 +95,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
   })
 
   defineRoute(app, 'PUT', '/api/cwl-team/which-clan', async (c) => {
+    const viewer = c.get('viewer')!
     const body = await readJson(
       c,
       object({
@@ -109,6 +118,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
       }
     })
 
+    await record(pool, viewer.personId, 'cwl-guide.save', null)
     return c.json({ ok: true })
   })
 
@@ -121,6 +131,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
     const viewer = c.get('viewer')!
     const name = pathParam(c, 'name')
     const body = await readJson(c, object({ text: text({ min: 1, max: 2000 }) }))
+    await enforceBotLimit(pool, viewer.personId, services.now())
     await saveBotText(pool, services.config.botWrites, name, body.text, viewer.personId)
     await record(pool, viewer.personId, 'bot.text.save', name)
     return c.json({ ok: true })
@@ -129,6 +140,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
   defineRoute(app, 'DELETE', '/api/cwl-team/bot/texts/:name', async (c) => {
     const viewer = c.get('viewer')!
     const name = pathParam(c, 'name')
+    await enforceBotLimit(pool, viewer.personId, services.now())
     await resetBotText(pool, services.config.botWrites, name)
     await record(pool, viewer.personId, 'bot.text.reset', name)
     return c.json({ ok: true })
@@ -138,6 +150,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
     const viewer = c.get('viewer')!
     const level = Number(pathParam(c, 'level'))
     const body = await readJson(c, object({ url: text({ min: 1, max: 300 }) }))
+    await enforceBotLimit(pool, viewer.personId, services.now())
     await saveBotLink(pool, services.config.botWrites, level, body.url, viewer.personId)
     await record(pool, viewer.personId, 'bot.link.save', `th${level}`)
     return c.json({ ok: true })
@@ -146,6 +159,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
   defineRoute(app, 'DELETE', '/api/cwl-team/bot/links/:level', async (c) => {
     const viewer = c.get('viewer')!
     const level = Number(pathParam(c, 'level'))
+    await enforceBotLimit(pool, viewer.personId, services.now())
     await resetBotLink(pool, services.config.botWrites, level)
     await record(pool, viewer.personId, 'bot.link.reset', `th${level}`)
     return c.json({ ok: true })
@@ -164,6 +178,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
         { optional: ['audience'] },
       ),
     )
+    await enforceBotLimit(pool, viewer.personId, services.now())
     await createBotCommand(pool, services.config.botWrites, body.name, body.reply, viewer.personId)
     await record(pool, viewer.personId, 'bot.command.create', body.name.trim().toLowerCase())
     return c.json({ ok: true }, 201)
@@ -182,6 +197,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
         { optional: ['audience'] },
       ),
     )
+    await enforceBotLimit(pool, viewer.personId, services.now())
     await updateBotCommand(pool, services.config.botWrites, name, body.reply, viewer.personId)
     await record(pool, viewer.personId, 'bot.command.update', name.trim().toLowerCase())
     return c.json({ ok: true })
@@ -190,6 +206,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
   defineRoute(app, 'DELETE', '/api/cwl-team/bot/commands/:name', async (c) => {
     const viewer = c.get('viewer')!
     const name = pathParam(c, 'name')
+    await enforceBotLimit(pool, viewer.personId, services.now())
     await deleteBotCommand(pool, services.config.botWrites, name)
     await record(pool, viewer.personId, 'bot.command.delete', name.trim().toLowerCase())
     return c.json({ ok: true })

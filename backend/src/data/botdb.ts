@@ -50,6 +50,8 @@ export type BotAdminPayload = {
 
 const COMMAND_NAME_RE = /^[a-z0-9_]{1,32}$/
 const TH_NAME_RE = /^th(\d+)$/
+const RESERVED_TH_COMMAND_RE = /^(?:cwl)?th\d+$/i
+const MAX_CUSTOM_COMMANDS = 50
 const COC_LINK_PREFIX = 'https://link.clashofclans.com/'
 // eslint-disable-next-line no-control-regex
 const NON_LINEBREAK_CONTROL_RE = /[\u0000-\u0009\u000b-\u001f\u007f]/
@@ -418,16 +420,32 @@ export async function createBotCommand(
   if (!COMMAND_NAME_RE.test(name)) {
     throw new HttpError(400, 'Command name must be 1 to 32 lowercase letters, numbers, or underscores.')
   }
+  if (RESERVED_TH_COMMAND_RE.test(name)) {
+    throw new HttpError(409, `Cannot use !${name}: Town Hall commands are reserved by the bot.`)
+  }
   const value = cleanBotText(rawReply)
   await assertContract(pool)
 
   try {
-    const builtIn = await pool.query<{ name: string }>(
-      'SELECT name FROM bot.command_names WHERE name = $1',
-      [name],
+    const builtIn = await pool.query<{ name: string; aliases?: string | null }>(
+      'SELECT name, aliases FROM bot.command_names',
     )
-    if (builtIn.rows.length > 0) {
-      throw new HttpError(409, `Cannot use !${name}: that is already a built-in bot command.`)
+    for (const row of builtIn.rows) {
+      const builtInName = row.name.trim().toLowerCase()
+      const aliases = (row.aliases ?? '')
+        .split(/[\s,]+/)
+        .map((alias) => alias.trim().replace(/^!/, '').toLowerCase())
+        .filter((alias) => alias.length > 0)
+      if (builtInName === name || aliases.includes(name)) {
+        throw new HttpError(409, `Cannot use !${name}: that is already a built-in bot command.`)
+      }
+    }
+
+    const existing = await pool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM bot.commands',
+    )
+    if (Number(existing.rows[0]?.count ?? 0) >= MAX_CUSTOM_COMMANDS) {
+      throw new HttpError(400, `You can have at most ${MAX_CUSTOM_COMMANDS} custom commands.`)
     }
 
     await pool.query(

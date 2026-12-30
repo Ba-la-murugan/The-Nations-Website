@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Pool } from 'pg'
+import { Pool } from 'pg'
 import {
   assertContract,
   createBotCommand,
@@ -177,5 +177,144 @@ describe('botdb', () => {
 
     expect(isValidClashLink('https://link.clashofclans.com/en?action=OpenLayout&id=1')).toBe(true)
     expect(isValidClashLink('javascript:alert(1)')).toBe(false)
+  })
+
+  it('refuses built-in aliases, reserved TH names, and creating more than 50 custom commands', async () => {
+    let commandCount = 49
+    const inserted: string[] = []
+    const pool = fakePool((sql, params) => {
+      if (sql.includes('bot.settings')) return { rows: [{ value: '1' }] }
+      if (sql.includes('bot.command_names')) {
+        return {
+          rows: [
+            { name: 'cwlclans', aliases: 'cwlboard, !board' },
+            { name: 'help', aliases: '' },
+          ],
+        }
+      }
+      if (sql.includes('SELECT count(*)')) {
+        return { rows: [{ count: String(commandCount) }] }
+      }
+      if (sql.includes('INSERT INTO bot.commands')) {
+        inserted.push(String(params?.[0]))
+        commandCount += 1
+        return { rows: [], rowCount: 1 }
+      }
+      return { rows: [], rowCount: 0 }
+    })
+
+    // Built-in aliases (both comma-separated and leading-bang) are refused.
+    await expect(createBotCommand(pool, true, 'cwlboard', 'Custom reply', 'actor-1')).rejects.toMatchObject({
+      status: 409,
+    })
+    await expect(createBotCommand(pool, true, 'board', 'Custom reply', 'actor-1')).rejects.toMatchObject({
+      status: 409,
+    })
+
+    // Reserved Town Hall command names are refused regardless of case.
+    await expect(createBotCommand(pool, true, 'th18', 'Custom reply', 'actor-1')).rejects.toMatchObject({
+      status: 409,
+    })
+    await expect(createBotCommand(pool, true, 'CWLTH17', 'Custom reply', 'actor-1')).rejects.toMatchObject({
+      status: 409,
+    })
+
+    // 50th custom command (count = 49) succeeds; 51st (count = 50) is refused.
+    await expect(createBotCommand(pool, true, 'custom50', 'Fifty is ok', 'actor-1')).resolves.toBeUndefined()
+    expect(inserted).toEqual(['custom50'])
+    await expect(createBotCommand(pool, true, 'custom51', 'Too many', 'actor-1')).rejects.toMatchObject({
+      status: 400,
+    })
+  })
+
+  it('enforces least-privilege Postgres grants for nations_site on schema bot when provisioned', async () => {
+    const databaseUrl = process.env.DATABASE_URL
+    if (!databaseUrl || !process.env.TEST_DATABASE_URL) return
+
+    const parsed = new URL(databaseUrl)
+    if (parsed.username !== 'nations_site' || parsed.pathname !== '/nations') return
+
+    const livePool = new Pool({ connectionString: databaseUrl, max: 1 })
+    try {
+      const schemaCheck = await livePool.query<{ has_bot: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'bot') AS has_bot",
+      )
+      if (!schemaCheck.rows[0]?.has_bot) return
+
+      // Schema-level grants: USAGE allowed, CREATE denied.
+      const schemaPriv = await livePool.query<{ can_usage: boolean; can_create: boolean }>(
+        `SELECT has_schema_privilege('nations_site', 'bot', 'USAGE') AS can_usage,
+                has_schema_privilege('nations_site', 'bot', 'CREATE') AS can_create`,
+      )
+      expect(schemaPriv.rows[0]).toEqual({ can_usage: true, can_create: false })
+
+      // Read-only tables allow SELECT and deny INSERT/UPDATE/DELETE.
+      for (const table of ['bot.settings', 'bot.board', 'bot.text_defaults', 'bot.command_names']) {
+        const priv = await livePool.query<{
+          sel: boolean
+          ins: boolean
+          upd: boolean
+          del: boolean
+        }>(
+          `SELECT has_table_privilege('nations_site', $1, 'SELECT') AS sel,
+                  has_table_privilege('nations_site', $1, 'INSERT') AS ins,
+                  has_table_privilege('nations_site', $1, 'UPDATE') AS upd,
+                  has_table_privilege('nations_site', $1, 'DELETE') AS del`,
+          [table],
+        )
+        expect(priv.rows[0]).toEqual({ sel: true, ins: false, upd: false, del: false })
+      }
+
+      // Writable tables allow SELECT/INSERT/UPDATE/DELETE.
+      for (const table of ['bot.texts', 'bot.commands']) {
+        const priv = await livePool.query<{
+          sel: boolean
+          ins: boolean
+          upd: boolean
+          del: boolean
+        }>(
+          `SELECT has_table_privilege('nations_site', $1, 'SELECT') AS sel,
+                  has_table_privilege('nations_site', $1, 'INSERT') AS ins,
+                  has_table_privilege('nations_site', $1, 'UPDATE') AS upd,
+                  has_table_privilege('nations_site', $1, 'DELETE') AS del`,
+          [table],
+        )
+        expect(priv.rows[0]).toEqual({ sel: true, ins: true, upd: true, del: true })
+      }
+
+      // Runtime enforcement: forbidden writes raise 42501; allowed writes succeed and roll back.
+      const client = await livePool.connect()
+      try {
+        await client.query('BEGIN')
+
+        const forbiddenStatements = [
+          "INSERT INTO bot.settings (name, value, updated_by, updated_at) VALUES ('probe', '1', 0, now())",
+          "UPDATE bot.board SET filled = 0 WHERE tag = '#NONE'",
+          "DELETE FROM bot.text_defaults WHERE name = 'none'",
+          "DELETE FROM bot.command_names WHERE name = 'none'",
+          'CREATE TABLE bot.grant_probe (id int)',
+        ]
+
+        for (const stmt of forbiddenStatements) {
+          await client.query('SAVEPOINT sp_grant')
+          await expect(client.query(stmt)).rejects.toMatchObject({ code: '42501' })
+          await client.query('ROLLBACK TO SAVEPOINT sp_grant')
+        }
+
+        await client.query(
+          `INSERT INTO bot.texts (name, value, updated_by, updated_by_actor, updated_at)
+           VALUES ('__grant_probe__', 'ok', 0, 'test', now())`,
+        )
+        await client.query(
+          `INSERT INTO bot.commands (name, value, updated_by, updated_at)
+           VALUES ('grant_probe_cmd', 'ok', 'test', now())`,
+        )
+      } finally {
+        await client.query('ROLLBACK').catch(() => undefined)
+        client.release()
+      }
+    } finally {
+      await livePool.end()
+    }
   })
 })
