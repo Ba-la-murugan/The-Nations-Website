@@ -390,7 +390,14 @@ function ProfileInner() {
                 Keep at least one login method connected so you never lose access.
               </p>
             </div>
-            <Link to={`/login?link=1&return=${encodeURIComponent('/app/profile')}`} className="button button--small">
+            <Link
+              to={
+                viewer?.recentLogin
+                  ? `/login?link=1&return=${encodeURIComponent('/app/profile')}`
+                  : `/login?reason=recent-login&return=${encodeURIComponent(`/login?link=1&return=${encodeURIComponent('/app/profile')}`)}`
+              }
+              className="button button--small"
+            >
               <Plus size={14} aria-hidden="true" />
               Link another login
             </Link>

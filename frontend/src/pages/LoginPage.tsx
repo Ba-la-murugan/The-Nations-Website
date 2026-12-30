@@ -6,7 +6,7 @@ import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/brow
 import { BAND_REDIRECT_PATH } from '../components/Shell'
 import { DiscordMark, GoogleMark } from '../components/BrandIcons'
 import { api, ApiFailure } from '../lib/api'
-import { safeInternalPath } from '../lib/format'
+import { safeHttpsUrl, safeInternalPath } from '../lib/format'
 import { useSession } from '../lib/session'
 
 export function LoginPage() {
@@ -37,10 +37,21 @@ export function LoginPage() {
         method: 'POST',
         body: { return: returnPath, link },
       })
-      window.location.assign(started.url)
+      const safeUrl = safeHttpsUrl(started.url)
+      if (!safeUrl) {
+        setAuthBusy(null)
+        setPasskeyError('Log in could not be started. Try again.')
+        return
+      }
+      window.location.assign(safeUrl)
     } catch (error) {
       setAuthBusy(null)
       if (error instanceof ApiFailure) {
+        if (link && error.reason === 'recent-login') {
+          const linkReturn = `/login?link=1&return=${encodeURIComponent(returnPath)}`
+          navigate(`/login?reason=recent-login&return=${encodeURIComponent(linkReturn)}`)
+          return
+        }
         setPasskeyError(error.message)
       } else {
         setPasskeyError('Log in could not be started. Try again.')
@@ -118,7 +129,7 @@ export function LoginPage() {
               : 'Choose how you want to sign in, or use a saved passkey.'}
           </p>
 
-          {failed || passkeyError ? (
+          {failed || reason === 'recent-login' || passkeyError ? (
             <div className="state state--error" role="alert" style={{ marginBottom: '16px', padding: '12px 14px' }}>
               <AlertTriangle size={20} aria-hidden="true" style={{ color: 'var(--color-red-text)', flexShrink: 0 }} />
               <p style={{ margin: 0, fontSize: 'var(--text-ui)' }}>
