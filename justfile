@@ -24,9 +24,9 @@ test:
     docker compose run --rm --build backend npm test
 
 lint:
-    node backend/scripts/security-guardrails.mjs
-    docker compose run --rm frontend npm run typecheck
-    docker compose run --rm backend npm run typecheck
+    docker compose run --rm --no-deps -v "${PWD}:/workspace:ro" -w /workspace backend node backend/scripts/security-guardrails.mjs
+    docker compose run --rm --no-deps frontend npm run typecheck
+    docker compose run --rm --no-deps backend npm run typecheck
 
 build-pages:
     docker compose run --rm frontend npm run build
