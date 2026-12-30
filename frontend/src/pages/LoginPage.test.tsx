@@ -3,9 +3,20 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { RequireSession } from '../components/gates'
 import { LoginPage } from './LoginPage'
 import { ProfilePage } from './app/ProfilePage'
-import { SessionProvider, type Viewer } from '../lib/session'
+import { SessionProvider, VISITOR, type Viewer } from '../lib/session'
+
+const webAuthnMocks = vi.hoisted(() => ({
+  browserSupportsWebAuthn: vi.fn(() => false),
+  startAuthentication: vi.fn(),
+}))
+
+vi.mock('@simplewebauthn/browser', () => ({
+  browserSupportsWebAuthn: webAuthnMocks.browserSupportsWebAuthn,
+  startAuthentication: webAuthnMocks.startAuthentication,
+}))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -32,6 +43,8 @@ describe('LoginPage and ProfilePage OAuth linking flow', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     assignSpy.mockReset()
+    webAuthnMocks.browserSupportsWebAuthn.mockReset().mockReturnValue(false)
+    webAuthnMocks.startAuthentication.mockReset()
 
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -256,4 +269,86 @@ describe('LoginPage and ProfilePage OAuth linking flow', () => {
       expect(linkAnchor!.getAttribute('href')).toBe(expectedHref)
     },
   )
+
+  test('awaits session reload before navigating after passkey login so protected routes do not bounce back to /login', async () => {
+    webAuthnMocks.browserSupportsWebAuthn.mockReturnValue(true)
+    webAuthnMocks.startAuthentication.mockResolvedValue({ id: 'cred-1', response: {} })
+
+    let resolveReloadMe!: (response: Response) => void
+    let meCalls = 0
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url === '/api/me') {
+        meCalls += 1
+        if (meCalls === 1) return Promise.resolve(jsonResponse(VISITOR))
+        return new Promise<Response>((resolve) => {
+          resolveReloadMe = resolve
+        })
+      }
+      if (url === '/api/auth/passkey/start') {
+        return Promise.resolve(jsonResponse({ options: { challenge: 'abc' } }))
+      }
+      if (url === '/api/auth/passkey/finish') {
+        return Promise.resolve(jsonResponse({ ok: true, redirect: '/app' }))
+      }
+      return Promise.resolve(jsonResponse({}, 404))
+    })
+
+    await act(async () => {
+      root.render(
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/login']}>
+            <LocationProbe />
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/app"
+                element={
+                  <RequireSession>
+                    <div data-testid="protected-app">Welcome home</div>
+                  </RequireSession>
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </SessionProvider>,
+      )
+    })
+
+    const passkeyButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Log in with a passkey'),
+    ) as HTMLButtonElement
+    expect(passkeyButton).toBeTruthy()
+
+    await act(async () => {
+      passkeyButton.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // While the post-passkey /api/me reload is still in flight, LoginPage must not navigate yet.
+    expect(meCalls).toBe(2)
+    expect(container.querySelector('[data-testid="location"]')?.textContent).toBe('/login')
+
+    await act(async () => {
+      resolveReloadMe(
+        jsonResponse({
+          loggedIn: true,
+          displayName: 'Ada',
+          pictureUrl: null,
+          level: 'member',
+          role: 'none',
+          cwlTeam: false,
+          recentLogin: true,
+          discordTwoFactor: false,
+          unreadNotifications: 0,
+        } satisfies Viewer),
+      )
+      await Promise.resolve()
+    })
+
+    expect(container.querySelector('[data-testid="location"]')?.textContent).toBe('/app')
+    expect(container.querySelector('[data-testid="protected-app"]')?.textContent).toBe('Welcome home')
+  })
 })

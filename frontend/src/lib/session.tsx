@@ -20,7 +20,7 @@ type SessionContextValue = {
   viewer: Viewer | null
   loading: boolean
   error: ApiFailure | null
-  reload: () => void
+  reload: () => Promise<void>
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null)
@@ -41,40 +41,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [viewer, setViewer] = useState<Viewer | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<ApiFailure | null>(null)
-  const [nonce, setNonce] = useState(0)
   const mounted = useRef(true)
+  const controllerRef = useRef<AbortController | null>(null)
 
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
+  const reload = useCallback(async (): Promise<void> => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setLoading(true)
+
+    try {
+      const result = await api<Viewer>('/api/me', { signal: controller.signal })
+      if (!mounted.current || controller.signal.aborted) return
+      setViewer(result)
+      setError(null)
+    } catch (caught) {
+      if (!mounted.current || isAbortError(caught, controller.signal)) return
+      setError(caught instanceof ApiFailure ? caught : new ApiFailure('Something went wrong.', 0))
+      setViewer(VISITOR)
+    } finally {
+      if (mounted.current && !controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-
-    api<Viewer>('/api/me', { signal: controller.signal })
-      .then((result) => {
-        if (!mounted.current || controller.signal.aborted) return
-        setViewer(result)
-        setError(null)
-      })
-      .catch((caught) => {
-        if (!mounted.current || isAbortError(caught, controller.signal)) return
-        setError(caught instanceof ApiFailure ? caught : new ApiFailure('Something went wrong.', 0))
-        setViewer(VISITOR)
-      })
-      .finally(() => {
-        if (!mounted.current || controller.signal.aborted) return
-        setLoading(false)
-      })
-
-    return () => controller.abort()
-  }, [nonce])
-
-  const reload = useCallback(() => setNonce((value) => value + 1), [])
+    mounted.current = true
+    void reload()
+    return () => {
+      mounted.current = false
+      controllerRef.current?.abort()
+    }
+  }, [reload])
 
   return (
     <SessionContext.Provider value={{ viewer, loading, error, reload }}>

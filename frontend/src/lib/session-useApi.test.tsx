@@ -186,6 +186,65 @@ describe('useApi and SessionProvider lifecycle', () => {
     expect(container.querySelector('[data-testid="error"]')?.textContent).toBe('Database offline.')
   })
 
+  test('SessionProvider reload() returns a Promise that resolves only after /api/me finishes updating state', async () => {
+    let latestReload: (() => Promise<void>) | null = null
+    const secondMe = deferred<Response>()
+    let calls = 0
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url !== '/api/me') return Promise.resolve(jsonResponse({}, 404))
+      calls += 1
+      if (calls === 1) return Promise.resolve(jsonResponse(VISITOR))
+      return secondMe.promise
+    })
+
+    function ReloadCapture() {
+      const { viewer, reload } = useSession()
+      latestReload = reload
+      return <span data-testid="logged-in">{String(viewer?.loggedIn ?? false)}</span>
+    }
+
+    await act(async () => {
+      root.render(
+        <SessionProvider>
+          <ReloadCapture />
+        </SessionProvider>,
+      )
+    })
+
+    expect(container.querySelector('[data-testid="logged-in"]')?.textContent).toBe('false')
+
+    let settled = false
+    let reloadPromise!: Promise<void>
+    await act(async () => {
+      reloadPromise = latestReload!().then(() => {
+        settled = true
+      })
+    })
+    expect(settled).toBe(false)
+
+    await act(async () => {
+      secondMe.resolve(
+        jsonResponse({
+          loggedIn: true,
+          displayName: 'Ada',
+          pictureUrl: null,
+          level: 'member',
+          role: 'none',
+          cwlTeam: false,
+          recentLogin: true,
+          discordTwoFactor: false,
+          unreadNotifications: 0,
+        } satisfies Viewer),
+      )
+      await reloadPromise
+    })
+
+    expect(settled).toBe(true)
+    expect(container.querySelector('[data-testid="logged-in"]')?.textContent).toBe('true')
+  })
+
   test('logoutSession cleans up active browser push subscription before calling /api/auth/logout', async () => {
     const events: string[] = []
     const unsubscribe = vi.fn(async () => {

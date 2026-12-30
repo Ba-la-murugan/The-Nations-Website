@@ -74,8 +74,8 @@ export function LoginPage() {
         method: 'POST',
         body: { response, returnPath },
       })
+      await reloadSession()
       succeeded = true
-      reloadSession()
       navigate(safeInternalPath(finished.redirect, '/app'))
     } catch (error) {
       if (error instanceof Error && error.name === 'NotAllowedError') {
