@@ -49,12 +49,19 @@ function CwlBotInner() {
   } | null>(null)
 
   async function saveText(name: string) {
+    const item = data?.texts.find((entry) => entry.name === name)
+    const value = drafts[name] ?? item?.saved ?? item?.starting ?? ''
     setBusy(true)
     setMessage(null)
     try {
       await api(`/api/cwl-team/bot/texts/${encodeURIComponent(name)}`, {
         method: 'PUT',
-        body: { text: drafts[name] ?? '' },
+        body: { text: value },
+      })
+      setDrafts((current) => {
+        const next = { ...current }
+        delete next[name]
+        return next
       })
       setMessage('Saved. The bot uses it within a minute.')
       reload()
@@ -70,6 +77,11 @@ function CwlBotInner() {
     setMessage(null)
     try {
       await api(`/api/cwl-team/bot/texts/${encodeURIComponent(name)}`, { method: 'DELETE' })
+      setDrafts((current) => {
+        const next = { ...current }
+        delete next[name]
+        return next
+      })
       setMessage('Back to the starting text.')
       reload()
     } catch (caught) {
@@ -80,12 +92,19 @@ function CwlBotInner() {
   }
 
   async function saveLink(level: number) {
+    const item = data?.links.find((entry) => entry.level === level)
+    const value = linkDrafts[level] ?? item?.saved ?? item?.starting ?? ''
     setBusy(true)
     setMessage(null)
     try {
       await api(`/api/cwl-team/bot/links/${level}`, {
         method: 'PUT',
-        body: { url: linkDrafts[level] ?? '' },
+        body: { url: value },
+      })
+      setLinkDrafts((current) => {
+        const next = { ...current }
+        delete next[level]
+        return next
       })
       setMessage(`Saved Town Hall ${level} link. The bot uses it within a minute.`)
       reload()
@@ -101,6 +120,11 @@ function CwlBotInner() {
     setMessage(null)
     try {
       await api(`/api/cwl-team/bot/links/${level}`, { method: 'DELETE' })
+      setLinkDrafts((current) => {
+        const next = { ...current }
+        delete next[level]
+        return next
+      })
       setMessage(`Town Hall ${level} is back to the starting link.`)
       reload()
     } catch (caught) {
