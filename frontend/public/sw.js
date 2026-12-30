@@ -7,8 +7,8 @@ const CORE = [
   '/offline.html',
   '/offline.css',
   '/manifest.webmanifest',
-  '/favicon.svg',
-  '/icons/icon-192.svg',
+  '/favicon.png',
+  '/icons/icon-192.png',
 ]
 
 function safeSameOriginPath(raw) {
@@ -116,8 +116,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/icons/icon-192.svg',
-      badge: '/icons/icon-192.svg',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
       data: { link },
     }),
   )
