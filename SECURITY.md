@@ -1,7 +1,7 @@
 # Security Posture
 
 ## Enforced structurally
-- **Route authorization (`backend/src/access.ts`, `backend/src/http/routes.ts`):** Every `/api/*` endpoint must declare an access level in `ACCESS` through `defineRoute()` or the server refuses to start. Live roles and game-derived member levels are re-read from PostgreSQL on every request; unauthorized hidden/admin routes return `404`.
+- **Route authorization (`backend/src/access.ts`, `backend/src/http/routes.ts`):** Every `/api/*` endpoint must declare an access level in `ACCESS` through `defineRoute()` or the server refuses to start. Live roles and game-derived member levels are re-read from PostgreSQL on every request; admin routes use role-based `admin` / `owner` checks (no Discord 2FA login gate); unauthorized hidden/admin routes return `404`.
 - **Scoped personal data (`backend/src/db.ts` `forPerson`, SQL ownership clauses):** Every query touching personal rows (`logins`, `passkeys`, `clash_accounts`, `notifications`, `notification_settings`, `push_subscriptions`, `help_posts`, `help_comments`) scopes by `person_id` in SQL itself (`0 rows -> 404`), and `deliverQueued()` enforces `s.person_id = n.person_id`.
 - **Bot schema boundary (`backend/src/data/botdb.ts`):** Only `botdb.ts` touches schema `bot`, checking `site_contract = '1'` before every read/write and writing only `bot.texts` and `bot.commands` when `BOT_WRITES` is enabled.
 - **Strict input validation (`backend/src/http/body.ts`, `backend/src/http/validate.ts`):** Streaming byte caps (`16 KB` default, `64 KB` Help Desk), `Content-Type: application/json` enforcement (`415`), prototype-key rejection (`__proto__`, `constructor`, `prototype`), and strict unknown-field rejection (`400`) via `Object.hasOwn`.
@@ -20,4 +20,4 @@
 - [ ] Production VPS infrastructure controls (firewall, `nations-db` network isolation, off-VPS encrypted Google Drive `pg_dump` restore verification, and external `/api/health` uptime alerting) must be verified by the owner before first production deploy.
 
 ## Reporting a vulnerability
-Please report security issues privately through The Nations leadership channels listed in `/.well-known/security.txt` rather than opening a public GitHub issue.
+Please report security issues privately via [GitHub Security Advisories](https://github.com/Ba-la-murugan/The-Nations-Website/security/advisories/new) (also listed in `/.well-known/security.txt`) rather than opening a public GitHub issue or posting in public clan chat.

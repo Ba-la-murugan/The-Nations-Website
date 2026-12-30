@@ -11,13 +11,13 @@ Public, no account:
 | Landing | `/` |
 | About | `/about` |
 | Clan directory | `/clans` |
-| Updates (announcements) | `/pulse` |
+| Updates (announcements) | `/updates` (legacy `/pulse` redirects) |
 | Family Rules | `/family-rules` (legacy `/code` redirects) |
 | About FWA | `/about-fwa` (legacy `/fwa` redirects) |
 | Rules overview and guides | `/rules`, `/rules/how-to-join`, `/rules/cwl-rules`, `/rules/monthly-cwl-schedule`, `/rules/faq` |
 | Terms and privacy | `/terms-of-use`, `/privacy-policy` (legacy `/terms`, `/privacy` redirect) |
 | BAND group short link | `/band` (`302` redirect to The Nations BAND group) |
-| Log in | `/login` |
+| Log in | `/login` (Discord, Google, BAND, and device passkeys) |
 
 Members and above: `/cwl`, `/cwl/which-clan`, `/bases`, `/rules/bot-commands`. A visitor or a Guest
 sees the members' notice instead.
@@ -32,7 +32,7 @@ Reps: `/app/reps/wars`.
 CWL team: `/app/cwl-team/bot`, `/app/cwl-team/which-clan`,
 `/app/cwl-team/results`.
 
-Admins: `/app/admin/users`, `/app/admin/roles`, `/app/admin/help`,
+Admins (role-based `admin` / `owner` access, no Discord 2FA login gate): `/app/admin/users`, `/app/admin/roles`, `/app/admin/help`,
 `/app/admin/record`, `/app/admin/health`.
 
 Every page is one React app. The Node server answers `/api/*` first, then
@@ -44,12 +44,12 @@ serves the built files and the page fallback.
 |---|---|
 | Health | `GET /api/live`, `GET /api/health` |
 | Public data | `GET /api/public/overview`, `/api/public/clans`, `/api/public/pulse` |
-| Session | `GET /api/me`, OAuth login starts (`POST`/`GET`) and callbacks, Passkey sign-in, log out |
+| Session | `GET /api/me`, Discord / Google / BAND OAuth login starts (`POST`/`GET`) and callbacks, Passkey sign-in, log out |
 | Profile | Clash accounts, linked logins, device passkeys, account deletion |
 | Notifications | List, mark read, settings, push subscription |
 | Leaders | Announcements, rosters, player marks |
 | Reps | Clan Weights link, last ten wars |
-| Help Desk | Posts, comments, edit, admin close/reopen/remove |
+| Help Desk | Posts, comments, post edit, and admin close/reopen in the UI (comment edit and admin post/comment removal also have API routes) |
 | CWL team | Bot page, the Which clan rule, results link |
 | Admin | Users, roles, end sessions/access, the change record, health |
 

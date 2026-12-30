@@ -2,7 +2,7 @@
 
 ## On every push and pull request
 
-The `ci` workflow runs four jobs:
+The `ci` workflow runs five jobs:
 
 | Job | What it does |
 |---|---|
