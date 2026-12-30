@@ -860,11 +860,6 @@ a.card:focus-visible {
   background: var(--color-page-2);
 }
 
-.top-bar--workspace .brand__mark {
-  border: 1px solid var(--color-border);
-  box-shadow: none;
-}
-
 .brand {
   display: inline-flex;
   align-items: center;
@@ -888,10 +883,8 @@ a.card:focus-visible {
   width: 1.9rem;
   height: 1.9rem;
   overflow: hidden;
-  border: 1px solid var(--color-accent);
   border-radius: 0.5rem;
   color: var(--color-accent-strong);
-  box-shadow: 0 0 calc(12px * var(--glow-strength)) var(--glow-accent);
   flex-shrink: 0;
 }
 
