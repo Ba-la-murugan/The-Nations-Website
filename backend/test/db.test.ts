@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { Pool, type PoolClient } from 'pg'
-import { createPool, withTransaction } from '../src/db.ts'
+import { createPool, forPerson, withTransaction } from '../src/db.ts'
 import { migrate } from '../src/migrations.ts'
 import { createTestPool, emptyDatabase, testDatabaseUrl, truncateAll } from './helpers.ts'
 
@@ -149,4 +149,28 @@ test('passes rollback errors into client.release(err) so broken connections are 
   ).rejects.toThrow('query failed')
 
   expect(releasedWith).toBe(rollbackErr)
+})
+
+test('forPerson requires $1 in SQL to prevent parameter-index drift', async () => {
+  const seen: Array<{ sql: string; params: unknown[] }> = []
+  const fakeDb = {
+    query: async (sql: string, params: unknown[] = []) => {
+      seen.push({ sql, params })
+      return { rows: [], rowCount: 0 }
+    },
+  } as unknown as Pool
+
+  const scoped = forPerson(fakeDb, 'person-1')
+  await scoped.query('SELECT * FROM notifications WHERE person_id = $1 AND kind = $2', ['role'])
+  expect(seen).toEqual([
+    {
+      sql: 'SELECT * FROM notifications WHERE person_id = $1 AND kind = $2',
+      params: ['person-1', 'role'],
+    },
+  ])
+
+  expect(() => scoped.query('SELECT * FROM notifications')).toThrow(/must reference \$1/)
+  expect(() => scoped.query('SELECT * FROM notifications WHERE id = $10', ['x'])).toThrow(
+    /must reference \$1/,
+  )
 })

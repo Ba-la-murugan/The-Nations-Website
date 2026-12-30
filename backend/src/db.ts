@@ -128,6 +128,9 @@ export function forPerson(db: Queryable, personId: string) {
       sql: string,
       rest: unknown[] = [],
     ): Promise<QueryResult<R>> {
+      if (!/\$1\b/.test(sql)) {
+        throw new Error('forPerson query must reference $1 for personId.')
+      }
       return db.query<R>(sql, [personId, ...rest])
     },
   }

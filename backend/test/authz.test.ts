@@ -909,7 +909,7 @@ describe('mass-assignment unknown fields (400), CSRF Origin checks (403), upstre
     expect(cleaned).not.toContain('\n')
     expect(cleaned).toContain('postgres://[REDACTED]')
     expect(cleaned).toContain('Bearer [REDACTED]')
-    expect(cleaned).toContain('[URL_REDACTED]')
+    expect(cleaned).toContain('https://fcm.googleapis.com/[REDACTED]')
 
     const err = Object.assign(new Error(dirty), { code: '23505\r\n' })
     const info = safeErrorInfo(err)

@@ -8,7 +8,18 @@ const REDACT_PATTERNS: Array<[RegExp, string]> = [
   [/\bpostgres(?:ql)?:\/\/\S+/gi, 'postgres://[REDACTED]'],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]'],
   [/\bBasic\s+[A-Za-z0-9+/=]+/gi, 'Basic [REDACTED]'],
-  [/\bhttps?:\/\/[^\s"'<>]+/gi, '[URL_REDACTED]'],
+  [
+    /\b(https?:\/\/)(?:[^\s/"'<>]*@)?([A-Za-z0-9.-]+(?::\d+)?|\[[0-9a-fA-F:]+\](?::\d+)?)(?:[/?#][^\s"'<>]*)?/gi,
+    '$1$2/[REDACTED]',
+  ],
+  [
+    /\b((?:__Host-)?tn_(?:session|oauth|passkey)|client_secret|access_token|refresh_token|id_token|session_token|api_key|private_key|password|secret|token)\s*=\s*([^\s&;,"'<>]+)/gi,
+    '$1=[REDACTED]',
+  ],
+  [
+    /("(?:client_secret|access_token|refresh_token|id_token|session_token|api_key|private_key|password|secret|token)"\s*:\s*")[^"]*(")/gi,
+    '$1[REDACTED]$2',
+  ],
 ]
 
 export function sanitizeLogText(raw: string, max = 300): string {
