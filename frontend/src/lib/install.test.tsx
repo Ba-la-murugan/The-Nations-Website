@@ -179,6 +179,218 @@ describe('the service worker', () => {
     expect(fallbackPush.options.body).toBe('Plain text alert')
     expect(fallbackPush.options.data.link).toBe('/app')
   })
+
+  test('fetch routing never intercepts /api/, serves offline fallback on navigation failure, and caches only ok basic assets', async () => {
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>()
+    const cacheStore = new Map<string, Response>()
+    const putCalls: string[] = []
+
+    const cacheMock = {
+      addAll: () => Promise.resolve(),
+      put: (req: { url: string }, res: Response) => {
+        putCalls.push(req.url)
+        cacheStore.set(req.url, res)
+        return Promise.resolve()
+      },
+    }
+
+    const cachesMock = {
+      open: () => Promise.resolve(cacheMock),
+      keys: () => Promise.resolve([]),
+      delete: () => Promise.resolve(true),
+      match: (req: string | { url: string }) => {
+        const key = typeof req === 'string' ? req : req.url
+        return Promise.resolve(cacheStore.get(key) ?? null)
+      },
+    }
+
+    const offlineResponse = new Response('<html>offline</html>', { status: 200 })
+    cacheStore.set('/offline.html', offlineResponse)
+
+    let fetchImpl: (req: { url: string }) => Promise<Response> = () =>
+      Promise.reject(new Error('offline'))
+
+    const selfMock = {
+      location: new URL('https://thenations.justvolpe.dev/sw.js'),
+      skipWaiting: () => Promise.resolve(),
+      clients: {
+        claim: () => Promise.resolve(),
+        matchAll: () => Promise.resolve([]),
+        openWindow: () => Promise.resolve(),
+      },
+      registration: {
+        showNotification: () => Promise.resolve(),
+      },
+      addEventListener: (type: string, handler: (event: Record<string, unknown>) => void) => {
+        listeners.set(type, handler)
+      },
+    }
+
+    const runSw = Function('self', 'caches', 'fetch', serviceWorker) as (
+      selfArg: unknown,
+      cachesArg: unknown,
+      fetchArg: unknown,
+    ) => void
+    runSw(selfMock, cachesMock, (req: { url: string }) => fetchImpl(req))
+
+    const fetchHandler = listeners.get('fetch')
+    expect(fetchHandler).toBeTypeOf('function')
+
+    function dispatchFetch(request: { url: string; method?: string; mode?: string }) {
+      let responded: Promise<Response | null> | null = null
+      fetchHandler!({
+        request: { method: 'GET', mode: 'cors', ...request },
+        respondWith: (p: Promise<Response | null>) => {
+          responded = p
+        },
+      })
+      return responded
+    }
+
+    // Never intercepts /api/, /api, /band, non-GET, or cross-origin requests.
+    for (const bypass of [
+      { url: 'https://thenations.justvolpe.dev/api/me' },
+      { url: 'https://thenations.justvolpe.dev/api' },
+      { url: 'https://thenations.justvolpe.dev/band' },
+      { url: 'https://thenations.justvolpe.dev/assets/app.js', method: 'POST' },
+      { url: 'https://evil.test/assets/app.js' },
+    ]) {
+      expect(dispatchFetch(bypass)).toBeNull()
+    }
+
+    // Navigation failure falls back to cached /offline.html.
+    const offlineNav = dispatchFetch({
+      url: 'https://thenations.justvolpe.dev/app/help',
+      mode: 'navigate',
+    })
+    expect(offlineNav).not.toBeNull()
+    expect(await offlineNav).toBe(offlineResponse)
+
+    // Navigation success returns live network response without hitting offline fallback.
+    const liveNav = new Response('<html>live</html>', { status: 200 })
+    fetchImpl = () => Promise.resolve(liveNav)
+    const onlineNav = dispatchFetch({
+      url: 'https://thenations.justvolpe.dev/app/help',
+      mode: 'navigate',
+    })
+    expect(await onlineNav).toBe(liveNav)
+
+    // Cacheable static asset with ok + basic response is cached and served from cache next time.
+    const assetResponse = {
+      ok: true,
+      type: 'basic',
+      clone: () => new Response('console.log(1)', { status: 200 }),
+    } as unknown as Response
+    fetchImpl = () => Promise.resolve(assetResponse)
+    const firstAsset = await dispatchFetch({
+      url: 'https://thenations.justvolpe.dev/assets/app.js',
+    })
+    expect(firstAsset).toBe(assetResponse)
+    await Promise.resolve()
+    expect(putCalls).toContain('https://thenations.justvolpe.dev/assets/app.js')
+
+    // Non-ok asset response is never stored in cache.
+    const errorAsset = {
+      ok: false,
+      type: 'basic',
+      clone: () => new Response('err', { status: 500 }),
+    } as unknown as Response
+    fetchImpl = () => Promise.resolve(errorAsset)
+    await dispatchFetch({
+      url: 'https://thenations.justvolpe.dev/assets/broken.js',
+    })
+    await Promise.resolve()
+    expect(putCalls).not.toContain('https://thenations.justvolpe.dev/assets/broken.js')
+  })
+
+  test('notificationclick navigates and focuses an existing open window instead of opening a new tab', async () => {
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>()
+    const opened: string[] = []
+    const navigated: string[] = []
+    const focused: number[] = []
+    let shouldFailNavigate = false
+
+    const existingClient = {
+      navigate: (url: string) => {
+        navigated.push(url)
+        return shouldFailNavigate ? Promise.reject(new Error('cannot navigate')) : Promise.resolve()
+      },
+      focus: () => {
+        focused.push(1)
+        return Promise.resolve()
+      },
+    }
+
+    const selfMock = {
+      location: new URL('https://thenations.justvolpe.dev/sw.js'),
+      skipWaiting: () => Promise.resolve(),
+      clients: {
+        claim: () => Promise.resolve(),
+        matchAll: () => Promise.resolve([existingClient]),
+        openWindow: (url: string) => {
+          opened.push(url)
+          return Promise.resolve()
+        },
+      },
+      registration: {
+        showNotification: () => Promise.resolve(),
+      },
+      addEventListener: (type: string, handler: (event: Record<string, unknown>) => void) => {
+        listeners.set(type, handler)
+      },
+    }
+
+    const runSw = Function('self', 'caches', 'fetch', serviceWorker) as (
+      selfArg: unknown,
+      cachesArg: unknown,
+      fetchArg: unknown,
+    ) => void
+    runSw(
+      selfMock,
+      {
+        open: () => Promise.resolve(),
+        keys: () => Promise.resolve([]),
+        match: () => Promise.resolve(null),
+      },
+      () => Promise.reject(new Error('offline')),
+    )
+
+    const clickHandler = listeners.get('notificationclick')!
+
+    let closedCount = 0
+    const fireClick = async (link: string) => {
+      let pending: Promise<unknown> = Promise.resolve()
+      clickHandler({
+        notification: {
+          close: () => {
+            closedCount += 1
+          },
+          data: { link },
+        },
+        waitUntil: (p: Promise<unknown>) => {
+          pending = p
+        },
+      })
+      await pending
+    }
+
+    await fireClick('/app/help/9')
+    expect(closedCount).toBe(1)
+    expect(navigated).toEqual(['/app/help/9'])
+    expect(focused).toHaveLength(1)
+    expect(opened).toEqual([])
+
+    // Unsafe links are sanitized to /app before navigating the existing tab.
+    await fireClick('https://evil.test/phish')
+    expect(navigated).toEqual(['/app/help/9', '/app'])
+    expect(focused).toHaveLength(2)
+    expect(opened).toEqual([])
+
+    // If navigate() rejects on the existing client, falls back to openWindow().
+    shouldFailNavigate = true
+    await fireClick('/cwl')
+    expect(opened).toEqual(['/cwl'])
+  })
 })
 
 test('the offline page says what S22 asks, in plain words', () => {
