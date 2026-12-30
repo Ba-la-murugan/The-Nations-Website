@@ -2,8 +2,12 @@ import { randomUUID } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import type { Pool } from 'pg'
 import { getCookie, setCookie } from 'hono/cookie'
-import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
+import type {
+  AuthenticationExtensionsClientOutputs,
+  AuthenticationResponseJSON,
+} from '@simplewebauthn/server'
 import type { Env } from '../app.ts'
+import { withTransaction } from '../db.ts'
 import { defineRoute } from './routes.ts'
 import { readJson, SMALL_BODY } from './body.ts'
 import { HttpError } from './errors.ts'
@@ -59,12 +63,32 @@ const passkeyLoginBody = object(
           { optional: ['userHandle'] },
         ),
       },
-      { optional: ['rawId', 'type', 'authenticatorAttachment', 'clientExtensionResults', 'response'] },
+      { optional: ['authenticatorAttachment', 'clientExtensionResults'] },
     ),
     returnPath: text({ max: 300, trim: false }),
   },
   { optional: ['returnPath'] },
 )
+
+function toClientExtensions(raw?: Record<string, unknown>): AuthenticationExtensionsClientOutputs {
+  if (!raw) return {}
+  const out: AuthenticationExtensionsClientOutputs = {}
+  if (typeof raw.appid === 'boolean') out.appid = raw.appid
+  if (typeof raw.hmacCreateSecret === 'boolean') out.hmacCreateSecret = raw.hmacCreateSecret
+  if (typeof raw.credProps === 'object' && raw.credProps !== null && !Array.isArray(raw.credProps)) {
+    const rk = (raw.credProps as Record<string, unknown>).rk
+    if (typeof rk === 'boolean') out.credProps = { rk }
+  }
+  return out
+}
+
+class OAuthTransactionAbort extends Error {
+  readonly redirectTo: string
+  constructor(redirectTo: string) {
+    super(redirectTo)
+    this.redirectTo = redirectTo
+  }
+}
 
 function providerOf(value: string | undefined): Provider {
   if (value === 'discord' || value === 'google' || value === 'band') return value
@@ -224,82 +248,85 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     }
 
     let personId = ''
-    let linkConflict = false
-    const dbClient = await pool.connect()
 
     try {
-      await dbClient.query('BEGIN')
+      personId = await withTransaction(pool, async (dbClient) => {
+        let resolvedPersonId = ''
+        let linkConflict = false
 
-      const existing = await dbClient.query<{ person_id: string }>(
-        'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2 FOR UPDATE',
-        [provider, profile.providerUserId],
-      )
+        const existing = await dbClient.query<{ person_id: string }>(
+          'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2 FOR UPDATE',
+          [provider, profile.providerUserId],
+        )
 
-      if (attempt.purpose === 'link') {
-        personId = attempt.person_id ?? ''
-        const owner = existing.rows[0]?.person_id
-        if (owner && owner !== personId) {
-          linkConflict = true
-        } else {
-          const sameProvider = await dbClient.query<{ provider_user_id: string }>(
-            'SELECT provider_user_id FROM logins WHERE person_id = $1 AND provider = $2 FOR UPDATE',
-            [personId, provider],
-          )
-          if (
-            sameProvider.rows[0] &&
-            sameProvider.rows[0].provider_user_id !== profile.providerUserId
-          ) {
+        if (attempt.purpose === 'link') {
+          resolvedPersonId = attempt.person_id ?? ''
+          const owner = existing.rows[0]?.person_id
+          if (owner && owner !== resolvedPersonId) {
             linkConflict = true
           } else {
-            const upserted = await dbClient.query(
-              `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
-               ON CONFLICT (provider, provider_user_id) DO UPDATE SET person_id = EXCLUDED.person_id
-               WHERE logins.person_id = EXCLUDED.person_id`,
-              [personId, provider, profile.providerUserId],
+            const sameProvider = await dbClient.query<{ provider_user_id: string }>(
+              'SELECT provider_user_id FROM logins WHERE person_id = $1 AND provider = $2 FOR UPDATE',
+              [resolvedPersonId, provider],
             )
-            if (upserted.rowCount === 0) linkConflict = true
+            if (
+              sameProvider.rows[0] &&
+              sameProvider.rows[0].provider_user_id !== profile.providerUserId
+            ) {
+              linkConflict = true
+            } else {
+              const upserted = await dbClient.query(
+                `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
+                 ON CONFLICT (provider, provider_user_id) DO UPDATE SET person_id = EXCLUDED.person_id
+                 WHERE logins.person_id = EXCLUDED.person_id`,
+                [resolvedPersonId, provider, profile.providerUserId],
+              )
+              if (upserted.rowCount === 0) linkConflict = true
+            }
+          }
+        } else if (existing.rows[0]) {
+          resolvedPersonId = existing.rows[0].person_id
+        } else {
+          resolvedPersonId = randomUUID()
+          await dbClient.query(
+            'INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)',
+            [resolvedPersonId, profile.name, profile.pictureUrl],
+          )
+          const inserted = await dbClient.query<{ person_id: string }>(
+            `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
+             ON CONFLICT (provider, provider_user_id) DO NOTHING
+             RETURNING person_id`,
+            [resolvedPersonId, provider, profile.providerUserId],
+          )
+          if (inserted.rowCount === 0) {
+            await dbClient.query('DELETE FROM people WHERE id = $1', [resolvedPersonId])
+            const winner = await dbClient.query<{ person_id: string }>(
+              'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2',
+              [provider, profile.providerUserId],
+            )
+            resolvedPersonId = winner.rows[0]?.person_id ?? ''
           }
         }
-      } else if (existing.rows[0]) {
-        personId = existing.rows[0].person_id
-      } else {
-        personId = randomUUID()
-        await dbClient.query(
-          'INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)',
-          [personId, profile.name, profile.pictureUrl],
-        )
-        const inserted = await dbClient.query<{ person_id: string }>(
-          `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
-           ON CONFLICT (provider, provider_user_id) DO NOTHING
-           RETURNING person_id`,
-          [personId, provider, profile.providerUserId],
-        )
-        if (inserted.rowCount === 0) {
-          await dbClient.query('DELETE FROM people WHERE id = $1', [personId])
-          const winner = await dbClient.query<{ person_id: string }>(
-            'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2',
-            [provider, profile.providerUserId],
+
+        if (linkConflict || !resolvedPersonId) {
+          throw new OAuthTransactionAbort(
+            linkConflict ? '/login?error=1&reason=linked' : '/login?error=1',
           )
-          personId = winner.rows[0]?.person_id ?? ''
         }
-      }
 
-      if (linkConflict || !personId) {
-        await dbClient.query('ROLLBACK')
-        return c.redirect(linkConflict ? '/login?error=1&reason=linked' : '/login?error=1')
-      }
+        await dbClient.query(
+          'UPDATE people SET display_name = $2, picture_url = $3 WHERE id = $1',
+          [resolvedPersonId, profile.name, profile.pictureUrl],
+        )
 
-      await dbClient.query(
-        'UPDATE people SET display_name = $2, picture_url = $3 WHERE id = $1',
-        [personId, profile.name, profile.pictureUrl],
-      )
-      await dbClient.query('COMMIT')
+        return resolvedPersonId
+      })
     } catch (error) {
-      await dbClient.query('ROLLBACK').catch(() => undefined)
+      if (error instanceof OAuthTransactionAbort) {
+        return c.redirect(error.redirectTo)
+      }
       logError('auth.oauth_save', error, { requestId: c.get('requestId'), provider })
       return c.redirect('/login?error=1')
-    } finally {
-      dbClient.release()
     }
 
     // Every login makes a new session (S4, S5).
@@ -354,11 +381,22 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
       throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
     }
 
+    const authenticationResponse: AuthenticationResponseJSON = {
+      id: body.response.id,
+      rawId: body.response.rawId,
+      type: body.response.type,
+      response: body.response.response,
+      clientExtensionResults: toClientExtensions(body.response.clientExtensionResults),
+      ...(body.response.authenticatorAttachment
+        ? { authenticatorAttachment: body.response.authenticatorAttachment }
+        : {}),
+    }
+
     let matched: { personId: string; passkeyId: string } | null = null
     try {
       matched = await finishPasskeyLogin(pool, {
         token,
-        response: body.response as unknown as AuthenticationResponseJSON,
+        response: authenticationResponse,
         publicUrl: services.config.publicUrl,
         now,
       })

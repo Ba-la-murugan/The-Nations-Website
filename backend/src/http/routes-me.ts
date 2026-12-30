@@ -2,14 +2,17 @@ import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { getCookie, setCookie } from 'hono/cookie'
-import type { RegistrationResponseJSON } from '@simplewebauthn/server'
+import type {
+  AuthenticationExtensionsClientOutputs,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/server'
 import type { Env } from '../app.ts'
 import { ClashUnavailable } from '../clash/client.ts'
-import { forPerson, type Queryable } from '../db.ts'
+import { forPerson, withTransaction, type Queryable } from '../db.ts'
 import { defineRoute } from './routes.ts'
 import { readJson, SMALL_BODY } from './body.ts'
 import { HttpError } from './errors.ts'
-import { choose, list, object, text, unknownObject, yesOrNo } from './validate.ts'
+import { choose, integer, list, object, text, unknownObject, yesOrNo } from './validate.ts'
 import { normaliseTag } from '../lib/tags.ts'
 import { hit } from './rate-limit.ts'
 import { readPage } from './routes-public.ts'
@@ -31,7 +34,6 @@ export { pushEndpointAllowed }
 const PLAYER_ICON_TTL = 10 * 60 * 1000
 const MAX_PASSKEYS_PER_PERSON = 20
 const MAX_ACCOUNTS_PER_PERSON = 25
-const TRANSPORTS = ['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb'] as const
 
 type PlayerMeta = {
   clanBadgeUrl: string | null
@@ -66,8 +68,8 @@ const passkeyRegisterBody = object({
         {
           clientDataJSON: text({ min: 1, max: 4096, trim: false }),
           attestationObject: text({ min: 1, max: 12_288, trim: false }),
-          transports: list(choose(TRANSPORTS), { max: 8 }),
-          publicKeyAlgorithm: text({ max: 32 }),
+          transports: list(text({ min: 1, max: 32 }), { max: 8 }),
+          publicKeyAlgorithm: integer({ min: -65535, max: 65535 }),
           publicKey: text({ max: 4096, trim: false }),
           authenticatorData: text({ max: 4096, trim: false }),
         },
@@ -81,9 +83,21 @@ const passkeyRegisterBody = object({
         },
       ),
     },
-    { optional: ['rawId', 'type', 'authenticatorAttachment', 'clientExtensionResults', 'response'] },
+    { optional: ['authenticatorAttachment', 'clientExtensionResults'] },
   ),
 })
+
+function toClientExtensions(raw?: Record<string, unknown>): AuthenticationExtensionsClientOutputs {
+  if (!raw) return {}
+  const out: AuthenticationExtensionsClientOutputs = {}
+  if (typeof raw.appid === 'boolean') out.appid = raw.appid
+  if (typeof raw.hmacCreateSecret === 'boolean') out.hmacCreateSecret = raw.hmacCreateSecret
+  if (typeof raw.credProps === 'object' && raw.credProps !== null && !Array.isArray(raw.credProps)) {
+    const rk = (raw.credProps as Record<string, unknown>).rk
+    if (typeof rk === 'boolean') out.credProps = { rk }
+  }
+  return out
+}
 
 type AccountRow = {
   tag: string
@@ -161,9 +175,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
       throw new HttpError(404, 'Not found.')
     }
 
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
+    await withTransaction(pool, async (client) => {
       const scoped = forPerson(client, viewer.personId)
       await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
@@ -183,14 +195,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
         [provider],
       )
       if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
-
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
 
     await record(pool, viewer.personId, 'login.unlink', provider)
     return c.json({ ok: true })
@@ -257,8 +262,16 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
 
     const body = await readJson(c, passkeyRegisterBody, SMALL_BODY)
     if (!token) throw new HttpError(400, 'Passkey setup expired. Try again.')
-    if (!body.response.response) {
-      throw new HttpError(400, 'Passkey response is missing.')
+
+    const registrationResponse: RegistrationResponseJSON = {
+      id: body.response.id,
+      rawId: body.response.rawId,
+      type: body.response.type,
+      response: body.response.response,
+      clientExtensionResults: toClientExtensions(body.response.clientExtensionResults),
+      ...(body.response.authenticatorAttachment
+        ? { authenticatorAttachment: body.response.authenticatorAttachment }
+        : {}),
     }
 
     let created
@@ -266,7 +279,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
       created = await finishPasskeyRegistration(pool, {
         token,
         personId: viewer.personId,
-        response: body.response as unknown as RegistrationResponseJSON,
+        response: registrationResponse,
         publicUrl: services.config.publicUrl,
         now: services.now(),
       })
@@ -286,9 +299,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const id = pathParam(c, 'id')
     if (!id || id.length > 1024) throw new HttpError(404, 'Not found.')
 
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
+    await withTransaction(pool, async (client) => {
       const scoped = forPerson(client, viewer.personId)
       await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
@@ -308,14 +319,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
         [id],
       )
       if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
-
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
 
     await record(pool, viewer.personId, 'passkey.remove', id)
     return c.json({ ok: true })
@@ -426,9 +430,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const player = await services.clash.getPlayer(tag).catch(() => null)
     const inHome = player?.clanTag ? services.config.homeClanTags.includes(player.clanTag) : false
 
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
+    await withTransaction(pool, async (client) => {
       const scoped = forPerson(client, viewer.personId)
       await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
@@ -493,14 +495,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
           'This account is linked to another Nations member. Ask a leader for help.',
         )
       }
-
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
 
     await record(pool, viewer.personId, 'clash.link', tag)
 
@@ -538,9 +533,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const tag = normaliseTag(pathParam(c, 'tag'))
     if (!tag) throw new HttpError(404, 'Not found.')
 
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
+    await withTransaction(pool, async (client) => {
       const scoped = forPerson(client, viewer.personId)
       await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
       const owned = await scoped.query(
@@ -554,13 +547,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
         'UPDATE clash_accounts SET primary_account = true WHERE person_id = $1 AND tag = $2',
         [tag],
       )
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
 
     return c.json({ ok: true })
   })
@@ -666,9 +653,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
       throw new HttpError(400, 'Those push encryption keys are not valid.')
     }
 
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
+    await withTransaction(pool, async (client) => {
       const scoped = forPerson(client, viewer.personId)
       await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
@@ -705,14 +690,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
           [subscriptionId, viewer.personId],
         )
       }
-
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
 
     return c.json({ ok: true })
   })

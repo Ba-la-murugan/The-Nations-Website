@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
-import { randomUUID } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto'
 import type { Pool } from 'pg'
 import { createApp } from '../src/app.ts'
 import { migrate } from '../src/migrations.ts'
@@ -38,6 +38,133 @@ function cookieValue(setCookie: string | null, name: string): string | null {
   if (!setCookie) return null
   const match = new RegExp(`${name}=([^;,]+)`).exec(setCookie)
   return match ? match[1] : null
+}
+
+function cborUint(major: number, n: number): Buffer {
+  const prefix = major << 5
+  if (n < 24) return Buffer.from([prefix | n])
+  if (n < 256) return Buffer.from([prefix | 24, n])
+  if (n < 65536) {
+    const out = Buffer.alloc(3)
+    out[0] = prefix | 25
+    out.writeUInt16BE(n, 1)
+    return out
+  }
+  const out = Buffer.alloc(5)
+  out[0] = prefix | 26
+  out.writeUInt32BE(n, 1)
+  return out
+}
+
+function cborInt(n: number): Buffer {
+  return n >= 0 ? cborUint(0, n) : cborUint(1, -1 - n)
+}
+
+function cborBytes(buf: Buffer): Buffer {
+  return Buffer.concat([cborUint(2, buf.length), buf])
+}
+
+function cborText(str: string): Buffer {
+  const buf = Buffer.from(str, 'utf8')
+  return Buffer.concat([cborUint(3, buf.length), buf])
+}
+
+function cborMap(entries: [Buffer, Buffer][]): Buffer {
+  return Buffer.concat([cborUint(5, entries.length), ...entries.flat()])
+}
+
+function makeVirtualAuthenticator() {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  const jwk = publicKey.export({ format: 'jwk' }) as { x: string; y: string }
+  const credIdBytes = randomBytes(32)
+  const credId = credIdBytes.toString('base64url')
+  const rpIdHash = createHash('sha256').update(new URL(ORIGIN).hostname).digest()
+
+  const cosePublicKey = cborMap([
+    [cborInt(1), cborInt(2)], // kty: EC2
+    [cborInt(3), cborInt(-7)], // alg: ES256
+    [cborInt(-1), cborInt(1)], // crv: P-256
+    [cborInt(-2), cborBytes(Buffer.from(jwk.x, 'base64url'))],
+    [cborInt(-3), cborBytes(Buffer.from(jwk.y, 'base64url'))],
+  ])
+
+  return {
+    credId,
+    registrationResponse(
+      challenge: string,
+      overrides: { publicKeyAlgorithm?: unknown; transports?: unknown } = {},
+    ) {
+      const clientData = Buffer.from(
+        JSON.stringify({ type: 'webauthn.create', challenge, origin: ORIGIN, crossOrigin: false }),
+      )
+      const credIdLen = Buffer.alloc(2)
+      credIdLen.writeUInt16BE(credIdBytes.length, 0)
+      const authData = Buffer.concat([
+        rpIdHash,
+        Buffer.from([0x45]), // UP | UV | AT
+        Buffer.alloc(4), // signCount = 0
+        Buffer.alloc(16), // aaguid
+        credIdLen,
+        credIdBytes,
+        cosePublicKey,
+      ])
+      const attestationObject = cborMap([
+        [cborText('fmt'), cborText('none')],
+        [cborText('attStmt'), cborMap([])],
+        [cborText('authData'), cborBytes(authData)],
+      ])
+      return {
+        id: credId,
+        rawId: credId,
+        type: 'public-key' as const,
+        authenticatorAttachment: 'platform' as const,
+        clientExtensionResults: { credProps: { rk: true } },
+        response: {
+          clientDataJSON: clientData.toString('base64url'),
+          attestationObject: attestationObject.toString('base64url'),
+          authenticatorData: authData.toString('base64url'),
+          transports: 'transports' in overrides ? overrides.transports : ['internal', 'hybrid'],
+          publicKeyAlgorithm:
+            'publicKeyAlgorithm' in overrides ? overrides.publicKeyAlgorithm : -7,
+        },
+      }
+    },
+    authenticationResponse(challenge: string, signCount = 1) {
+      const clientData = Buffer.from(
+        JSON.stringify({ type: 'webauthn.get', challenge, origin: ORIGIN, crossOrigin: false }),
+      )
+      const counter = Buffer.alloc(4)
+      counter.writeUInt32BE(signCount, 0)
+      const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([0x05]), counter])
+      const clientDataHash = createHash('sha256').update(clientData).digest()
+      const signature = sign('sha256', Buffer.concat([authenticatorData, clientDataHash]), privateKey)
+      return {
+        id: credId,
+        rawId: credId,
+        type: 'public-key' as const,
+        authenticatorAttachment: 'platform' as const,
+        clientExtensionResults: {},
+        response: {
+          clientDataJSON: clientData.toString('base64url'),
+          authenticatorData: authenticatorData.toString('base64url'),
+          signature: signature.toString('base64url'),
+        },
+      }
+    },
+  }
+}
+
+function fakeAssertionPayload(id = 'non-existent-cred') {
+  return {
+    id,
+    rawId: id,
+    type: 'public-key' as const,
+    response: {
+      clientDataJSON: 'e30',
+      authenticatorData: 'e30',
+      signature: 'e30',
+    },
+  }
 }
 
 async function seedPerson(name: string, options: { withGoogle?: boolean; withPasskey?: string } = {}) {
@@ -338,8 +465,8 @@ test('passkey login start sets single-use challenge cookie and rejects invalid, 
   const challengeCookie = cookieValue(start.headers.get('set-cookie'), '__Host-tn_passkey')
   expect(challengeCookie).toBeTruthy()
 
-  // Invalid credential ID -> generic 401 and challenge is consumed.
-  const finish = await app.request('/api/auth/passkey/finish', {
+  // Incomplete assertion payload missing required WebAuthn fields -> 400
+  const incompleteFinish = await app.request('/api/auth/passkey/finish', {
     method: 'POST',
     headers: {
       Origin: ORIGIN,
@@ -347,6 +474,25 @@ test('passkey login start sets single-use challenge cookie and rejects invalid, 
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ response: { id: 'non-existent-cred' } }),
+  })
+  expect(incompleteFinish.status).toBe(400)
+
+  const startFresh = await app.request('/api/auth/passkey/start', {
+    method: 'POST',
+    headers: { Origin: ORIGIN },
+  })
+  const freshChallengeCookie = cookieValue(startFresh.headers.get('set-cookie'), '__Host-tn_passkey')
+  expect(freshChallengeCookie).toBeTruthy()
+
+  // Invalid credential ID -> generic 401 and challenge is consumed.
+  const finish = await app.request('/api/auth/passkey/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_passkey=${freshChallengeCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ response: fakeAssertionPayload('non-existent-cred') }),
   })
   expect(finish.status).toBe(401)
 
@@ -367,7 +513,7 @@ test('passkey login start sets single-use challenge cookie and rejects invalid, 
       Cookie: `__Host-tn_passkey=${expCookie}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ response: { id: 'non-existent-cred' } }),
+    body: JSON.stringify({ response: fakeAssertionPayload('non-existent-cred') }),
   })
   expect(expFinish.status).toBe(401)
 
@@ -375,9 +521,128 @@ test('passkey login start sets single-use challenge cookie and rejects invalid, 
   const noCookie = await app.request('/api/auth/passkey/finish', {
     method: 'POST',
     headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ response: { id: 'non-existent-cred' } }),
+    body: JSON.stringify({ response: fakeAssertionPayload('non-existent-cred') }),
   })
   expect(noCookie.status).toBe(401)
+})
+
+test('real browser passkey registration with numeric publicKeyAlgorithm (-7) and future transports succeeds end-to-end', async () => {
+  const personId = await seedPerson('Grace', { withGoogle: true })
+  const sessionToken = await createSession(pool, personId, 'google', false, NOW)
+  const app = makeApp(NOW)
+  const authn = makeVirtualAuthenticator()
+
+  const startReg = await app.request('/api/me/passkeys/register/start', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ label: 'Pixel Passkey' }),
+  })
+  expect(startReg.status).toBe(200)
+  const regCookie = cookieValue(startReg.headers.get('set-cookie'), '__Host-tn_passkey')
+  const { options: regOptions } = (await startReg.json()) as { options: { challenge: string } }
+
+  const finishReg = await app.request('/api/me/passkeys/register/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}; __Host-tn_passkey=${regCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: authn.registrationResponse(regOptions.challenge, {
+        publicKeyAlgorithm: -7,
+        transports: ['internal', 'future-transport'],
+      }),
+    }),
+  })
+  expect(finishReg.status).toBe(200)
+  const regBody = (await finishReg.json()) as { ok: boolean; passkey: { id: string; label: string } }
+  expect(regBody.ok).toBe(true)
+  expect(regBody.passkey).toMatchObject({ id: authn.credId, label: 'Pixel Passkey' })
+
+  const stored = await pool.query<{ id: string; transports: string[] }>(
+    'SELECT id, transports FROM passkeys WHERE person_id = $1',
+    [personId],
+  )
+  expect(stored.rows).toEqual([{ id: authn.credId, transports: ['internal', 'future-transport'] }])
+
+  const list = await app.request('/api/me/passkeys', {
+    headers: { Cookie: `__Host-tn_session=${sessionToken}` },
+  })
+  expect(list.status).toBe(200)
+  expect(((await list.json()) as { passkeys: { id: string }[] }).passkeys.map((p) => p.id)).toEqual([
+    authn.credId,
+  ])
+})
+
+test.each([
+  { label: 'string numeric COSE id', publicKeyAlgorithm: '-7' },
+  { label: 'string algorithm name', publicKeyAlgorithm: 'ES256' },
+  { label: 'non-integer float', publicKeyAlgorithm: -7.5 },
+  { label: 'boolean', publicKeyAlgorithm: true },
+  { label: 'null', publicKeyAlgorithm: null },
+  { label: 'below COSE integer range', publicKeyAlgorithm: -65536 },
+  { label: 'above COSE integer range', publicKeyAlgorithm: 65536 },
+])('passkey registration rejects invalid publicKeyAlgorithm ($label) with 400', async ({ publicKeyAlgorithm }) => {
+  const personId = await seedPerson('Ada', { withGoogle: true })
+  const sessionToken = await createSession(pool, personId, 'google', false, NOW)
+  const app = makeApp(NOW)
+  const authn = makeVirtualAuthenticator()
+
+  const startReg = await app.request('/api/me/passkeys/register/start', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ label: 'Key' }),
+  })
+  const regCookie = cookieValue(startReg.headers.get('set-cookie'), '__Host-tn_passkey')
+  const { options } = (await startReg.json()) as { options: { challenge: string } }
+
+  const res = await app.request('/api/me/passkeys/register/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}; __Host-tn_passkey=${regCookie}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: authn.registrationResponse(options.challenge, { publicKeyAlgorithm }),
+    }),
+  })
+  expect(res.status).toBe(400)
+  const count = await pool.query('SELECT count(*)::int AS count FROM passkeys')
+  expect(count.rows[0].count).toBe(0)
+})
+
+test.each([
+  { label: 'empty transport string', transports: [''] },
+  { label: 'too many transports', transports: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] },
+  { label: 'non-string transport', transports: [123] },
+])('passkey registration rejects invalid transports ($label) with 400', async ({ transports }) => {
+  const personId = await seedPerson('Ada', { withGoogle: true })
+  const sessionToken = await createSession(pool, personId, 'google', false, NOW)
+  const app = makeApp(NOW)
+  const authn = makeVirtualAuthenticator()
+
+  const res = await app.request('/api/me/passkeys/register/finish', {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      Cookie: `__Host-tn_session=${sessionToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      response: authn.registrationResponse('unused', { transports }),
+    }),
+  })
+  expect(res.status).toBe(400)
 })
 
 test('deleting an account cascades and removes its passkeys', async () => {
