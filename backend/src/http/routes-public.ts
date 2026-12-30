@@ -45,7 +45,7 @@ export function registerPublicRoutes(app: Hono<Env>, pool: Pool, services: Servi
       `SELECT id, title, body, created_at, edited_at
          FROM announcements
         WHERE removed_at IS NULL
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id DESC
         LIMIT $1 OFFSET $2`,
       [PAGE_SIZE + 1, (page - 1) * PAGE_SIZE],
     )

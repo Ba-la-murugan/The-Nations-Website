@@ -110,7 +110,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
       }
       await client.query('COMMIT')
     } catch (error) {
-      await client.query('ROLLBACK')
+      await client.query('ROLLBACK').catch(() => undefined)
       throw error
     } finally {
       client.release()
@@ -166,7 +166,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
         {
           name: text({ min: 1, max: 32 }),
           reply: text({ min: 1, max: 2000 }),
-          audience: choose(['everyone', 'admins'] as const),
+          audience: choose(['everyone'] as const),
         },
         { optional: ['audience'] },
       ),
@@ -184,7 +184,7 @@ export function registerInternalRoutes(app: Hono<Env>, pool: Pool, services: Ser
       object(
         {
           reply: text({ min: 1, max: 2000 }),
-          audience: choose(['everyone', 'admins'] as const),
+          audience: choose(['everyone'] as const),
         },
         { optional: ['audience'] },
       ),

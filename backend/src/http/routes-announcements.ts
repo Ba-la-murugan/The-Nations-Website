@@ -22,10 +22,20 @@ export function cleanPlainText(value: string, max: number): string {
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, max)
 }
 
+export function cleanRequiredPlainText(value: string, max: number, label = 'text'): string {
+  const cleaned = cleanPlainText(value, max)
+  if (cleaned.trim().length === 0) {
+    throw new HttpError(400, `body.${label} is too short.`)
+  }
+  return cleaned
+}
+
 export function registerAnnouncementRoutes(app: Hono<Env>, pool: Pool, services: Services): void {
   defineRoute(app, 'POST', '/api/leaders/announcements', async (c) => {
     const viewer = c.get('viewer')!
     const body = await readJson(c, announcementBody)
+    const title = cleanRequiredPlainText(body.title, 120, 'title')
+    const textBody = cleanRequiredPlainText(body.text, 4_000, 'text')
 
     const limited = await hit(
       pool,
@@ -36,8 +46,6 @@ export function registerAnnouncementRoutes(app: Hono<Env>, pool: Pool, services:
     if (!limited.allowed) throw new HttpError(429, 'Too many announcements this hour.')
 
     const id = randomUUID()
-    const title = cleanPlainText(body.title, 120)
-    const textBody = cleanPlainText(body.text, 4_000)
 
     await pool.query(
       'INSERT INTO announcements (id, title, body, author_id) VALUES ($1, $2, $3, $4)',
@@ -64,8 +72,8 @@ export function registerAnnouncementRoutes(app: Hono<Env>, pool: Pool, services:
     const viewer = c.get('viewer')!
     const id = pathParam(c, 'id')
     const body = await readJson(c, announcementBody)
-    const title = cleanPlainText(body.title, 120)
-    const textBody = cleanPlainText(body.text, 4_000)
+    const title = cleanRequiredPlainText(body.title, 120, 'title')
+    const textBody = cleanRequiredPlainText(body.text, 4_000, 'text')
 
     const result = await pool.query(
       `UPDATE announcements SET title = $2, body = $3, edited_at = now()

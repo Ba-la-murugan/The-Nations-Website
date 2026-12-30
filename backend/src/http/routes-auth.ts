@@ -1,12 +1,21 @@
 import { randomUUID } from 'node:crypto'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import type { Pool } from 'pg'
 import { getCookie, setCookie } from 'hono/cookie'
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import type { Env } from '../app.ts'
 import { defineRoute } from './routes.ts'
+import { readJson, SMALL_BODY } from './body.ts'
 import { HttpError } from './errors.ts'
 import { hit, LIMITS } from './rate-limit.ts'
-import { consumeAttempt, finishAttempt, safeReturnPath, startAttempt, type Provider } from '../auth/oauth.ts'
+import { choose, object, text, unknownObject, yesOrNo } from './validate.ts'
+import {
+  consumeAttempt,
+  finishAttempt,
+  safeReturnPath,
+  startAttempt,
+  type Provider,
+} from '../auth/oauth.ts'
 import { finishPasskeyLogin, startPasskeyLogin } from '../auth/passkeys.ts'
 import {
   SESSION_COOKIE,
@@ -20,8 +29,42 @@ import {
   passkeyCookie,
   sessionCookie,
 } from '../auth/sessions.ts'
-import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
+import { logError } from '../log.ts'
 import type { Services } from '../services.ts'
+
+const startOAuthBody = object(
+  {
+    return: text({ max: 300, trim: false }),
+    link: yesOrNo(),
+  },
+  { optional: ['return', 'link'] },
+)
+
+const passkeyLoginBody = object(
+  {
+    response: object(
+      {
+        id: text({ min: 1, max: 1024, trim: false }),
+        rawId: text({ min: 1, max: 1024, trim: false }),
+        type: choose(['public-key'] as const),
+        authenticatorAttachment: choose(['platform', 'cross-platform'] as const),
+        clientExtensionResults: unknownObject(),
+        response: object(
+          {
+            clientDataJSON: text({ min: 1, max: 4096, trim: false }),
+            authenticatorData: text({ min: 1, max: 4096, trim: false }),
+            signature: text({ min: 1, max: 2048, trim: false }),
+            userHandle: text({ min: 0, max: 1024, trim: false }),
+          },
+          { optional: ['userHandle'] },
+        ),
+      },
+      { optional: ['rawId', 'type', 'authenticatorAttachment', 'clientExtensionResults', 'response'] },
+    ),
+    returnPath: text({ max: 300, trim: false }),
+  },
+  { optional: ['returnPath'] },
+)
 
 function providerOf(value: string | undefined): Provider {
   if (value === 'discord' || value === 'google' || value === 'band') return value
@@ -39,51 +82,113 @@ function clientFor(services: Services, provider: Provider) {
   return client
 }
 
+function assertSameOriginNavigation(c: Context<Env>, publicUrl: string | null): void {
+  const fetchSite = c.req.header('sec-fetch-site')?.toLowerCase()
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    throw new HttpError(403, 'That request did not come from the site.')
+  }
+
+  const referer = c.req.header('referer')
+  if (publicUrl && referer) {
+    let refererOrigin = ''
+    try {
+      refererOrigin = new URL(referer).origin
+    } catch {
+      throw new HttpError(403, 'That request did not come from the site.')
+    }
+    if (refererOrigin !== new URL(publicUrl).origin) {
+      throw new HttpError(403, 'That request did not come from the site.')
+    }
+  }
+}
+
+async function beginOAuth(
+  c: Context<Env>,
+  pool: Pool,
+  services: Services,
+  options: { returnRaw: string | undefined; link: boolean },
+) {
+  const provider = providerOf(c.req.param('provider'))
+  const client = clientFor(services, provider)
+  const viewer = c.get('viewer')
+
+  if (!services.config.publicUrl) {
+    throw new HttpError(503, 'Login needs the site address to be set up.', 'login-unavailable')
+  }
+
+  if (options.link && !viewer) throw new HttpError(401, 'Please log in.')
+  if (options.link && viewer && !viewer.recentLogin) {
+    throw new HttpError(401, 'Log in again to do this.', 'recent-login')
+  }
+
+  const now = services.now()
+
+  // S17: login starts are 10 a minute per IP address, plus per-user when linking.
+  const limited = await hit(pool, `login:${c.get('ip')}`, LIMITS.login, now)
+  if (!limited.allowed) throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
+
+  if (options.link && viewer) {
+    const linkLimited = await hit(pool, `login-link:${viewer.personId}`, LIMITS.login, now)
+    if (!linkLimited.allowed) {
+      throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
+    }
+  }
+
+  const started = await startAttempt(pool, {
+    provider,
+    client,
+    purpose: options.link ? 'link' : 'login',
+    returnPath: safeReturnPath(options.returnRaw),
+    personId: options.link ? (viewer?.personId ?? null) : null,
+    publicUrl: services.config.publicUrl,
+    now,
+  })
+
+  setCookie(c, LOGIN_COOKIE, started.id, loginCookie(started.id))
+  return started
+}
+
+function clearAuthCookies(c: Context<Env>): void {
+  setCookie(c, SESSION_COOKIE, '', clearedCookie())
+  setCookie(c, LOGIN_COOKIE, '', clearedCookie())
+  setCookie(c, PASSKEY_COOKIE, '', clearedCookie())
+}
 
 export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Services): void {
   defineRoute(app, 'GET', '/api/auth/:provider/start', async (c) => {
-    const provider = providerOf(c.req.param('provider'))
-    const client = clientFor(services, provider)
-    const viewer = c.get('viewer')
-    const link = c.req.query('link') === '1'
-
-    if (!services.config.publicUrl) {
-      throw new HttpError(503, 'Login needs the site address to be set up.', 'login-unavailable')
-    }
-
-    if (link && !viewer) throw new HttpError(401, 'Please log in.')
-    if (link && viewer && !viewer.recentLogin) {
-      throw new HttpError(401, 'Log in again to do this.', 'recent-login')
-    }
-
-    // S17: login starts are 10 a minute per IP address.
-    const limited = await hit(pool, `login:${c.get('ip')}`, LIMITS.login, services.now())
-    if (!limited.allowed) throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
-
-    const started = await startAttempt(pool, {
-      provider,
-      client,
-      purpose: link ? 'link' : 'login',
-      returnPath: safeReturnPath(c.req.query('return')),
-      personId: link ? (viewer?.personId ?? null) : null,
-      publicUrl: services.config.publicUrl,
-      now: services.now(),
+    assertSameOriginNavigation(c, services.config.publicUrl)
+    const started = await beginOAuth(c, pool, services, {
+      returnRaw: c.req.query('return'),
+      link: c.req.query('link') === '1',
     })
-
-    setCookie(c, LOGIN_COOKIE, started.id, loginCookie(started.id))
     return c.redirect(started.url)
+  })
+
+  defineRoute(app, 'POST', '/api/auth/:provider/start', async (c) => {
+    const body = await readJson(c, startOAuthBody, SMALL_BODY)
+    const started = await beginOAuth(c, pool, services, {
+      returnRaw: body.return,
+      link: body.link === true,
+    })
+    return c.json({ url: started.url })
   })
 
   defineRoute(app, 'GET', '/api/auth/:provider/callback', async (c) => {
     const provider = providerOf(c.req.param('provider'))
     const client = clientFor(services, provider)
+    const publicUrl = services.config.publicUrl
     const id = getCookie(c, LOGIN_COOKIE)
     const code = c.req.query('code')
     const state = c.req.query('state')
     const now = services.now()
 
+    if (!publicUrl) return c.redirect('/login?error=1')
+
+    const limited = await hit(pool, `login-cb:${c.get('ip')}`, LIMITS.login, now)
+    if (!limited.allowed) return c.redirect('/login?error=1')
+
     // Discord and Google echo state; BAND's documented redirect carries only the code,
-    // so there the HttpOnly attempt cookie is the only binding (DEVIATIONS D-11).
+    // so there the HttpOnly attempt cookie is the only binding (DEVIATIONS D-20).
     if (!id || !code || ((provider === 'discord' || provider === 'google') && !state)) {
       return c.redirect('/login?error=1')
     }
@@ -93,6 +198,15 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     const attempt = await consumeAttempt(pool, { id, provider, state: state ?? null, now })
     if (!attempt) return c.redirect('/login?error=1')
 
+    // Linking a second sign-in requires the same active, recent session that
+    // started the link flow, defeating cross-site link injection.
+    if (attempt.purpose === 'link') {
+      const viewer = c.get('viewer')
+      if (!attempt.person_id || !viewer || !viewer.recentLogin || viewer.personId !== attempt.person_id) {
+        return c.redirect('/login?error=1')
+      }
+    }
+
     let profile
     try {
       profile = await finishAttempt({
@@ -100,58 +214,93 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
         client,
         attempt,
         code,
-        publicUrl: services.config.publicUrl ?? new URL(c.req.url).origin,
+        publicUrl,
         fetchImpl: services.fetchImpl,
         now,
       })
     } catch (error) {
-      // The answer stays generic; the log says which step failed (SEC-K).
-      console.error('login failed:', error instanceof Error ? error.message : error)
+      logError('auth.oauth_callback', error, { requestId: c.get('requestId'), provider })
       return c.redirect('/login?error=1')
     }
 
-    const existing = await pool.query<{ person_id: string }>(
-      'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2',
-      [provider, profile.providerUserId],
-    )
+    let personId = ''
+    let linkConflict = false
+    const dbClient = await pool.connect()
 
-    let personId: string
+    try {
+      await dbClient.query('BEGIN')
 
-    if (attempt.purpose === 'link') {
-      personId = attempt.person_id ?? ''
-      if (!personId) return c.redirect('/login?error=1')
+      const existing = await dbClient.query<{ person_id: string }>(
+        'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2 FOR UPDATE',
+        [provider, profile.providerUserId],
+      )
 
-      const owner = existing.rows[0]?.person_id
-      if (owner && owner !== personId) {
-        return c.redirect('/login?error=1&reason=linked')
+      if (attempt.purpose === 'link') {
+        personId = attempt.person_id ?? ''
+        const owner = existing.rows[0]?.person_id
+        if (owner && owner !== personId) {
+          linkConflict = true
+        } else {
+          const sameProvider = await dbClient.query<{ provider_user_id: string }>(
+            'SELECT provider_user_id FROM logins WHERE person_id = $1 AND provider = $2 FOR UPDATE',
+            [personId, provider],
+          )
+          if (
+            sameProvider.rows[0] &&
+            sameProvider.rows[0].provider_user_id !== profile.providerUserId
+          ) {
+            linkConflict = true
+          } else {
+            const upserted = await dbClient.query(
+              `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
+               ON CONFLICT (provider, provider_user_id) DO UPDATE SET person_id = EXCLUDED.person_id
+               WHERE logins.person_id = EXCLUDED.person_id`,
+              [personId, provider, profile.providerUserId],
+            )
+            if (upserted.rowCount === 0) linkConflict = true
+          }
+        }
+      } else if (existing.rows[0]) {
+        personId = existing.rows[0].person_id
+      } else {
+        personId = randomUUID()
+        await dbClient.query(
+          'INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)',
+          [personId, profile.name, profile.pictureUrl],
+        )
+        const inserted = await dbClient.query<{ person_id: string }>(
+          `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
+           ON CONFLICT (provider, provider_user_id) DO NOTHING
+           RETURNING person_id`,
+          [personId, provider, profile.providerUserId],
+        )
+        if (inserted.rowCount === 0) {
+          await dbClient.query('DELETE FROM people WHERE id = $1', [personId])
+          const winner = await dbClient.query<{ person_id: string }>(
+            'SELECT person_id FROM logins WHERE provider = $1 AND provider_user_id = $2',
+            [provider, profile.providerUserId],
+          )
+          personId = winner.rows[0]?.person_id ?? ''
+        }
       }
 
-      await pool.query(
-        `INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)
-         ON CONFLICT (provider, provider_user_id) DO UPDATE SET person_id = EXCLUDED.person_id`,
-        [personId, provider, profile.providerUserId],
-      )
-    } else if (existing.rows[0]) {
-      personId = existing.rows[0].person_id
-    } else {
-      personId = randomUUID()
-      await pool.query('INSERT INTO people (id, display_name, picture_url) VALUES ($1, $2, $3)', [
-        personId,
-        profile.name,
-        profile.pictureUrl,
-      ])
-      await pool.query('INSERT INTO logins (person_id, provider, provider_user_id) VALUES ($1, $2, $3)', [
-        personId,
-        provider,
-        profile.providerUserId,
-      ])
-    }
+      if (linkConflict || !personId) {
+        await dbClient.query('ROLLBACK')
+        return c.redirect(linkConflict ? '/login?error=1&reason=linked' : '/login?error=1')
+      }
 
-    await pool.query('UPDATE people SET display_name = $2, picture_url = $3 WHERE id = $1', [
-      personId,
-      profile.name,
-      profile.pictureUrl,
-    ])
+      await dbClient.query(
+        'UPDATE people SET display_name = $2, picture_url = $3 WHERE id = $1',
+        [personId, profile.name, profile.pictureUrl],
+      )
+      await dbClient.query('COMMIT')
+    } catch (error) {
+      await dbClient.query('ROLLBACK').catch(() => undefined)
+      logError('auth.oauth_save', error, { requestId: c.get('requestId'), provider })
+      return c.redirect('/login?error=1')
+    } finally {
+      dbClient.release()
+    }
 
     // Every login makes a new session (S4, S5).
     const previous = getCookie(c, SESSION_COOKIE)
@@ -185,48 +334,36 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
       throw new HttpError(503, 'Login needs the site address to be set up.', 'login-unavailable')
     }
 
-    const limited = await hit(pool, `login:${c.get('ip')}`, LIMITS.login, services.now())
+    const now = services.now()
+    const limited = await hit(pool, `login:${c.get('ip')}`, LIMITS.login, now)
     if (!limited.allowed) throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
 
     const token = getCookie(c, PASSKEY_COOKIE)
     setCookie(c, PASSKEY_COOKIE, '', clearedCookie())
+
+    const body = await readJson(c, passkeyLoginBody, SMALL_BODY)
     if (!token) throw new HttpError(401, 'Passkey sign-in did not work. Try again.')
 
-    let payload: unknown
-    try {
-      payload = await c.req.json()
-    } catch {
-      throw new HttpError(400, 'That request could not be read.')
+    const credLimit = await hit(
+      pool,
+      `passkey-cred:${body.response.id.slice(0, 128)}`,
+      LIMITS.login,
+      now,
+    )
+    if (!credLimit.allowed) {
+      throw new HttpError(429, 'Too many logins. Wait a moment and try again.')
     }
 
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      throw new HttpError(400, 'That request could not be read.')
-    }
-
-    const record = payload as Record<string, unknown>
-    const response = record.response
-    const returnPath = typeof record.returnPath === 'string' ? record.returnPath : undefined
-
-    if (
-      !response ||
-      typeof response !== 'object' ||
-      Array.isArray(response) ||
-      typeof (response as { id?: unknown }).id !== 'string'
-    ) {
-      throw new HttpError(400, 'Passkey response is missing.')
-    }
-
-    const now = services.now()
     let matched: { personId: string; passkeyId: string } | null = null
     try {
       matched = await finishPasskeyLogin(pool, {
         token,
-        response: response as AuthenticationResponseJSON,
+        response: body.response as unknown as AuthenticationResponseJSON,
         publicUrl: services.config.publicUrl,
         now,
       })
     } catch (error) {
-      console.error('passkey login failed:', error instanceof Error ? error.message : error)
+      logError('auth.passkey_login', error, { requestId: c.get('requestId') })
       throw new HttpError(401, 'Passkey sign-in did not work. Try again.')
     }
 
@@ -238,14 +375,14 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     const sessionToken = await createSession(pool, matched.personId, 'passkey', false, now)
     setCookie(c, SESSION_COOKIE, sessionToken, sessionCookie(sessionToken))
 
-    return c.json({ ok: true, redirect: safeReturnPath(returnPath) })
+    return c.json({ ok: true, redirect: safeReturnPath(body.returnPath) })
   })
 
   defineRoute(app, 'POST', '/api/auth/logout', async (c) => {
     const token = getCookie(c, SESSION_COOKIE)
     if (token) await endSession(pool, token)
 
-    setCookie(c, SESSION_COOKIE, '', clearedCookie())
+    clearAuthCookies(c)
     return c.json({ ok: true })
   })
 
@@ -254,8 +391,7 @@ export function registerAuthRoutes(app: Hono<Env>, pool: Pool, services: Service
     if (!viewer) throw new HttpError(401, 'Please log in.')
 
     await endAllSessions(pool, viewer.personId)
-    setCookie(c, SESSION_COOKIE, '', clearedCookie())
+    clearAuthCookies(c)
     return c.json({ ok: true })
   })
-
 }

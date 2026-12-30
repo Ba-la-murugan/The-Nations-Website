@@ -56,11 +56,17 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     if (!services.clash) throw new HttpError(503, 'The game is not set up yet.', 'game-unavailable')
 
     const wanted = c.req.query('clan')
-    const tags = wanted
-      ? [normaliseTag(wanted)].filter((tag): tag is string => tag !== null)
-      : services.config.homeClanTags
-
-    if (tags.length === 0) throw new HttpError(400, 'That clan tag is not valid.')
+    let tags: string[]
+    if (wanted) {
+      const cleanWanted = normaliseTag(wanted)
+      if (!cleanWanted) throw new HttpError(400, 'That clan tag is not valid.')
+      if (!services.config.homeClanTags.includes(cleanWanted)) {
+        throw new HttpError(404, 'Not found.')
+      }
+      tags = [cleanWanted]
+    } else {
+      tags = services.config.homeClanTags
+    }
 
     const now = services.now()
 
@@ -152,7 +158,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
       )
       await client.query('COMMIT')
     } catch (error) {
-      await client.query('ROLLBACK')
+      await client.query('ROLLBACK').catch(() => undefined)
       throw error
     } finally {
       client.release()
@@ -202,7 +208,7 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
         await client.query('COMMIT')
         locked += 1
       } catch (error) {
-        await client.query('ROLLBACK')
+        await client.query('ROLLBACK').catch(() => undefined)
         throw error
       } finally {
         client.release()
@@ -219,7 +225,12 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     const player = normaliseTag(pathParam(c, 'player'))
     const kind = pathParam(c, 'kind')
 
-    if (!clan || !player || (kind !== 'flagged' && kind !== 'handled')) {
+    if (
+      !clan ||
+      !services.config.homeClanTags.includes(clan) ||
+      !player ||
+      (kind !== 'flagged' && kind !== 'handled')
+    ) {
       throw new HttpError(404, 'Not found.')
     }
 
@@ -258,7 +269,12 @@ export function registerLeaderRoutes(app: Hono<Env>, pool: Pool, services: Servi
     const player = normaliseTag(pathParam(c, 'player'))
     const kind = pathParam(c, 'kind')
 
-    if (!clan || !player || (kind !== 'flagged' && kind !== 'handled')) {
+    if (
+      !clan ||
+      !services.config.homeClanTags.includes(clan) ||
+      !player ||
+      (kind !== 'flagged' && kind !== 'handled')
+    ) {
       throw new HttpError(404, 'Not found.')
     }
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import type { Pool } from 'pg'
 import type { Env } from '../app.ts'
+import { forPerson } from '../db.ts'
 import { defineRoute } from './routes.ts'
 import { readJson } from './body.ts'
 import { HttpError } from './errors.ts'
@@ -10,8 +11,8 @@ import { readPage } from './routes-public.ts'
 import type { Services } from '../services.ts'
 import { isAdminLevel } from '../access.ts'
 import { record } from './routes-me.ts'
-import { cleanPlainText } from './routes-announcements.ts'
-import { pathParam } from './params.ts'
+import { cleanRequiredPlainText } from './routes-announcements.ts'
+import { pathParam, postNumberParam } from './params.ts'
 import { hit } from './rate-limit.ts'
 
 const bodySchema = object({ body: text({ min: 1, max: 10_000, trim: false }) })
@@ -29,7 +30,26 @@ type PostRow = {
   picture_url: string | null
 }
 
-async function postByNumber(pool: Pool, number: string): Promise<PostRow | null> {
+// Scoped inside SQL (S25, AC-2): only the writer or an admin can fetch a post;
+// anyone else receives 0 rows -> 404.
+async function postByNumberForViewer(
+  pool: Pool,
+  number: string,
+  personId: string,
+  admin: boolean,
+): Promise<PostRow | null> {
+  const result = await pool.query<PostRow>(
+    `SELECT h.id, h.number::text AS number, h.person_id, h.body, h.state, h.created_at, h.edited_at,
+            p.display_name, p.picture_url
+       FROM help_posts h JOIN people p ON p.id = h.person_id
+      WHERE h.number = $1 AND ($2::boolean OR h.person_id = $3)`,
+    [number, admin, personId],
+  )
+
+  return result.rows[0] ?? null
+}
+
+async function adminPostByNumber(pool: Pool, number: string): Promise<PostRow | null> {
   const result = await pool.query<PostRow>(
     `SELECT h.id, h.number::text AS number, h.person_id, h.body, h.state, h.created_at, h.edited_at,
             p.display_name, p.picture_url
@@ -73,7 +93,7 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
     const state = c.req.query('state') === 'closed' ? 'closed' : 'open'
     const page = readPage(c.req.query('page'))
 
-    const result = await pool.query<{
+    const result = await forPerson(pool, viewer.personId).query<{
       id: string
       number: string
       body: string
@@ -86,9 +106,9 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
               (SELECT count(*)::text FROM help_comments c WHERE c.post_id = h.id) AS comment_count
          FROM help_posts h
         WHERE h.person_id = $1 AND h.state = $2
-        ORDER BY h.created_at DESC
+        ORDER BY h.created_at DESC, h.number DESC
         LIMIT $3 OFFSET $4`,
-      [viewer.personId, state, 21, (page - 1) * 20],
+      [state, 21, (page - 1) * 20],
     )
 
     return c.json({
@@ -109,33 +129,47 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
   defineRoute(app, 'POST', '/api/help/posts', async (c) => {
     const viewer = c.get('viewer')!
     const body = await readJson(c, bodySchema, 64 * 1024)
-
-    const today = await pool.query<{ count: string }>(
-      `SELECT count(*)::text AS count FROM help_posts
-        WHERE person_id = $1 AND created_at > now() - interval '1 day'`,
-      [viewer.personId],
-    )
-    if (Number(today.rows[0]?.count ?? 0) >= 5) {
-      throw new HttpError(429, 'Five posts a day is the limit.')
-    }
-
-    const open = await pool.query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM help_posts WHERE person_id = $1 AND state = 'open'",
-      [viewer.personId],
-    )
-    if (Number(open.rows[0]?.count ?? 0) >= 10) {
-      throw new HttpError(429, 'You already have ten open posts. Close one, or wait for an answer.')
-    }
-
+    const textBody = cleanRequiredPlainText(body.body, 10_000, 'body')
     const id = randomUUID()
-    const textBody = cleanPlainText(body.body, 10_000)
+    let number = ''
 
-    const result = await pool.query<{ number: string }>(
-      'INSERT INTO help_posts (id, person_id, body) VALUES ($1, $2, $3) RETURNING number::text AS number',
-      [id, viewer.personId, textBody],
-    )
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      const scoped = forPerson(client, viewer.personId)
+      await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
-    const number = result.rows[0].number
+      const today = await scoped.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM help_posts
+          WHERE person_id = $1 AND created_at > now() - interval '1 day'`,
+      )
+      if (Number(today.rows[0]?.count ?? 0) >= 5) {
+        throw new HttpError(429, 'Five posts a day is the limit.')
+      }
+
+      const open = await scoped.query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM help_posts WHERE person_id = $1 AND state = 'open'",
+      )
+      if (Number(open.rows[0]?.count ?? 0) >= 10) {
+        throw new HttpError(
+          429,
+          'You already have ten open posts. Close one, or wait for an answer.',
+        )
+      }
+
+      const result = await scoped.query<{ number: string }>(
+        'INSERT INTO help_posts (person_id, id, body) VALUES ($1, $2, $3) RETURNING number::text AS number',
+        [id, textBody],
+      )
+      number = result.rows[0].number
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
+
     await notifyAdmins(pool, number)
     await record(pool, viewer.personId, 'help.post', number)
 
@@ -145,10 +179,11 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
   defineRoute(app, 'GET', '/api/help/posts/:number', async (c) => {
     const viewer = c.get('viewer')!
     const admin = isAdminLevel(viewer)
-    const post = await postByNumber(pool, pathParam(c, 'number'))
+    const number = postNumberParam(c, 'number')
+    const post = await postByNumberForViewer(pool, number, viewer.personId, admin)
 
     // S25: everyone else, leaders included, gets 404.
-    if (!post || (post.person_id !== viewer.personId && !admin)) {
+    if (!post) {
       throw new HttpError(404, 'Not found.')
     }
 
@@ -165,7 +200,9 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
       `SELECT c.id, c.body, c.by_admin, c.created_at, c.edited_at, c.person_id,
               p.display_name, p.picture_url
          FROM help_comments c JOIN people p ON p.id = c.person_id
-        WHERE c.post_id = $1 ORDER BY c.created_at`,
+        WHERE c.post_id = $1
+        ORDER BY c.created_at ASC, c.id ASC
+        LIMIT 500`,
       [post.id],
     )
 
@@ -177,14 +214,16 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
     }>(
       `SELECT e.id, e.kind, e.created_at, p.display_name
          FROM help_events e LEFT JOIN people p ON p.id = e.actor_id
-        WHERE e.post_id = $1 ORDER BY e.created_at`,
+        WHERE e.post_id = $1
+        ORDER BY e.created_at ASC, e.id ASC
+        LIMIT 500`,
       [post.id],
     )
 
     const accounts = admin
       ? (
           await pool.query<{ tag: string; name: string | null }>(
-            'SELECT tag, name FROM clash_accounts WHERE person_id = $1 ORDER BY primary_account DESC',
+            'SELECT tag, name FROM clash_accounts WHERE person_id = $1 ORDER BY primary_account DESC, tag ASC',
             [post.person_id],
           )
         ).rows
@@ -198,6 +237,7 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
       createdAt: new Date(post.created_at).toISOString(),
       editedAt: post.edited_at ? new Date(post.edited_at).toISOString() : null,
       commentCount: comments.rows.length,
+      canEdit: post.person_id === viewer.personId,
       writer: { id: post.person_id, name: post.display_name, pictureUrl: post.picture_url },
       level: admin ? viewer.level : undefined,
       accounts,
@@ -220,13 +260,13 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
 
   defineRoute(app, 'PUT', '/api/help/posts/:number', async (c) => {
     const viewer = c.get('viewer')!
+    const number = postNumberParam(c, 'number')
     const body = await readJson(c, bodySchema, 64 * 1024)
-    const textBody = cleanPlainText(body.body, 10_000)
-    const number = pathParam(c, 'number')
+    const textBody = cleanRequiredPlainText(body.body, 10_000, 'body')
 
-    const result = await pool.query(
-      'UPDATE help_posts SET body = $2, edited_at = now() WHERE number = $1 AND person_id = $3',
-      [number, textBody, viewer.personId],
+    const result = await forPerson(pool, viewer.personId).query(
+      'UPDATE help_posts SET body = $3, edited_at = now() WHERE person_id = $1 AND number = $2',
+      [number, textBody],
     )
 
     if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
@@ -237,13 +277,14 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
   defineRoute(app, 'POST', '/api/help/posts/:number/comments', async (c) => {
     const viewer = c.get('viewer')!
     const admin = isAdminLevel(viewer)
-    const post = await postByNumber(pool, pathParam(c, 'number'))
-    if (!post || (post.person_id !== viewer.personId && !admin)) {
+    const number = postNumberParam(c, 'number')
+    const post = await postByNumberForViewer(pool, number, viewer.personId, admin)
+    if (!post) {
       throw new HttpError(404, 'Not found.')
     }
 
     const body = await readJson(c, bodySchema, 64 * 1024)
-    const textBody = cleanPlainText(body.body, 10_000)
+    const textBody = cleanRequiredPlainText(body.body, 10_000, 'body')
 
     const limited = await hit(
       pool,
@@ -268,13 +309,13 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
 
   defineRoute(app, 'PUT', '/api/help/comments/:id', async (c) => {
     const viewer = c.get('viewer')!
-    const body = await readJson(c, bodySchema, 64 * 1024)
-    const textBody = cleanPlainText(body.body, 10_000)
     const id = pathParam(c, 'id')
+    const body = await readJson(c, bodySchema, 64 * 1024)
+    const textBody = cleanRequiredPlainText(body.body, 10_000, 'body')
 
-    const result = await pool.query(
-      'UPDATE help_comments SET body = $2, edited_at = now() WHERE id = $1 AND person_id = $3',
-      [id, textBody, viewer.personId],
+    const result = await forPerson(pool, viewer.personId).query(
+      'UPDATE help_comments SET body = $3, edited_at = now() WHERE person_id = $1 AND id = $2',
+      [id, textBody],
     )
 
     if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
@@ -299,7 +340,8 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
               (SELECT count(*)::text FROM help_comments c WHERE c.post_id = h.id) AS comment_count
          FROM help_posts h
         WHERE ($1::text IS NULL OR h.state = $1)
-        ORDER BY h.created_at DESC LIMIT $2 OFFSET $3`,
+        ORDER BY h.created_at DESC, h.number DESC
+        LIMIT $2 OFFSET $3`,
       [state === 'open' || state === 'closed' ? state : null, 21, (page - 1) * 20],
     )
 
@@ -319,18 +361,18 @@ export function registerHelpRoutes(app: Hono<Env>, pool: Pool, services: Service
   })
 
   defineRoute(app, 'POST', '/api/admin/help/posts/:number/close', async (c) => {
-    await changeState(c, pool, pathParam(c, 'number'), 'closed')
+    await changeState(c, pool, postNumberParam(c, 'number'), 'closed')
     return c.json({ ok: true })
   })
 
   defineRoute(app, 'POST', '/api/admin/help/posts/:number/reopen', async (c) => {
-    await changeState(c, pool, pathParam(c, 'number'), 'open')
+    await changeState(c, pool, postNumberParam(c, 'number'), 'open')
     return c.json({ ok: true })
   })
 
   defineRoute(app, 'DELETE', '/api/admin/help/posts/:number', async (c) => {
     const viewer = c.get('viewer')!
-    const number = pathParam(c, 'number')
+    const number = postNumberParam(c, 'number')
     const result = await pool.query('DELETE FROM help_posts WHERE number = $1', [number])
     if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
 
@@ -363,7 +405,7 @@ async function changeState(
 
   if (body.state !== current) throw new HttpError(400, 'That post is in a different state.')
 
-  const post = await postByNumber(pool, number)
+  const post = await adminPostByNumber(pool, number)
   if (!post) throw new HttpError(404, 'Not found.')
 
   const result = await pool.query(

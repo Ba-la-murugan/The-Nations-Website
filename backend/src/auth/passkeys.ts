@@ -55,7 +55,7 @@ export async function listPasskeys(pool: Pool, personId: string): Promise<Passke
     `SELECT id, label, device_type, backed_up, created_at, last_used_at
        FROM passkeys
       WHERE person_id = $1
-      ORDER BY created_at DESC`,
+      ORDER BY created_at DESC, id ASC`,
     [personId],
   )
   return result.rows.map(toPasskeySummary)

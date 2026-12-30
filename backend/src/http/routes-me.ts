@@ -4,10 +4,12 @@ import type { Pool } from 'pg'
 import { getCookie, setCookie } from 'hono/cookie'
 import type { RegistrationResponseJSON } from '@simplewebauthn/server'
 import type { Env } from '../app.ts'
+import { ClashUnavailable } from '../clash/client.ts'
+import { forPerson, type Queryable } from '../db.ts'
 import { defineRoute } from './routes.ts'
-import { readJson } from './body.ts'
+import { readJson, SMALL_BODY } from './body.ts'
 import { HttpError } from './errors.ts'
-import { choose, list, object, text, yesOrNo } from './validate.ts'
+import { choose, list, object, text, unknownObject, yesOrNo } from './validate.ts'
 import { normaliseTag } from '../lib/tags.ts'
 import { hit } from './rate-limit.ts'
 import { readPage } from './routes-public.ts'
@@ -19,10 +21,17 @@ import {
   listPasskeys,
   startPasskeyRegistration,
 } from '../auth/passkeys.ts'
+import { logError } from '../log.ts'
+import { isValidPushKeys, pushEndpointAllowed } from '../push.ts'
 import { pathParam } from './params.ts'
 import { isFresh, readCache, writeCache } from '../data/cache.ts'
 
+export { pushEndpointAllowed }
+
 const PLAYER_ICON_TTL = 10 * 60 * 1000
+const MAX_PASSKEYS_PER_PERSON = 20
+const MAX_ACCOUNTS_PER_PERSON = 25
+const TRANSPORTS = ['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb'] as const
 
 type PlayerMeta = {
   clanBadgeUrl: string | null
@@ -43,6 +52,37 @@ const pushBody = object({
     p256dh: text({ min: 1, max: 500 }),
     auth: text({ min: 1, max: 200 }),
   }),
+})
+
+const passkeyRegisterBody = object({
+  response: object(
+    {
+      id: text({ min: 1, max: 1024, trim: false }),
+      rawId: text({ min: 1, max: 1024, trim: false }),
+      type: choose(['public-key'] as const),
+      authenticatorAttachment: choose(['platform', 'cross-platform'] as const),
+      clientExtensionResults: unknownObject(),
+      response: object(
+        {
+          clientDataJSON: text({ min: 1, max: 4096, trim: false }),
+          attestationObject: text({ min: 1, max: 12_288, trim: false }),
+          transports: list(choose(TRANSPORTS), { max: 8 }),
+          publicKeyAlgorithm: text({ max: 32 }),
+          publicKey: text({ max: 4096, trim: false }),
+          authenticatorData: text({ max: 4096, trim: false }),
+        },
+        {
+          optional: [
+            'transports',
+            'publicKeyAlgorithm',
+            'publicKey',
+            'authenticatorData',
+          ],
+        },
+      ),
+    },
+    { optional: ['rawId', 'type', 'authenticatorAttachment', 'clientExtensionResults', 'response'] },
+  ),
 })
 
 type AccountRow = {
@@ -100,10 +140,10 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
 
   defineRoute(app, 'GET', '/api/me/logins', async (c) => {
     const viewer = c.get('viewer')!
+    const scoped = forPerson(pool, viewer.personId)
 
-    const result = await pool.query<{ provider: string; created_at: Date }>(
-      'SELECT provider, created_at FROM logins WHERE person_id = $1 ORDER BY created_at',
-      [viewer.personId],
+    const result = await scoped.query<{ provider: string; created_at: Date }>(
+      'SELECT provider, created_at FROM logins WHERE person_id = $1 ORDER BY created_at ASC, provider ASC',
     )
 
     return c.json({
@@ -117,26 +157,40 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
   defineRoute(app, 'DELETE', '/api/me/logins/:provider', async (c) => {
     const viewer = c.get('viewer')!
     const provider = pathParam(c, 'provider')
-    if (provider !== 'discord' && provider !== 'google' && provider !== 'band') throw new HttpError(404, 'Not found.')
-
-    const count = await pool.query<{ count: string }>(
-      `SELECT (
-         (SELECT count(*) FROM logins WHERE person_id = $1) +
-         (SELECT count(*) FROM passkeys WHERE person_id = $1)
-       )::text AS count`,
-      [viewer.personId],
-    )
-
-    if (Number(count.rows[0]?.count ?? 0) <= 1) {
-      throw new HttpError(400, 'One login must stay. Link another before unlinking this one.')
+    if (provider !== 'discord' && provider !== 'google' && provider !== 'band') {
+      throw new HttpError(404, 'Not found.')
     }
 
-    const result = await pool.query('DELETE FROM logins WHERE person_id = $1 AND provider = $2', [
-      viewer.personId,
-      provider,
-    ])
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      const scoped = forPerson(client, viewer.personId)
+      await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
-    if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
+      const count = await scoped.query<{ count: string }>(
+        `SELECT (
+           (SELECT count(*) FROM logins WHERE person_id = $1) +
+           (SELECT count(*) FROM passkeys WHERE person_id = $1)
+         )::text AS count`,
+      )
+
+      if (Number(count.rows[0]?.count ?? 0) <= 1) {
+        throw new HttpError(400, 'One login must stay. Link another before unlinking this one.')
+      }
+
+      const result = await scoped.query(
+        'DELETE FROM logins WHERE person_id = $1 AND provider = $2',
+        [provider],
+      )
+      if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
+
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
 
     await record(pool, viewer.personId, 'login.unlink', provider)
     return c.json({ ok: true })
@@ -170,6 +224,13 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     )
     const label = body.label?.trim() || 'Passkey'
 
+    const existingCount = await forPerson(pool, viewer.personId).query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM passkeys WHERE person_id = $1',
+    )
+    if (Number(existingCount.rows[0]?.count ?? 0) >= MAX_PASSKEYS_PER_PERSON) {
+      throw new HttpError(400, 'Remove an unused passkey before adding another.')
+    }
+
     const started = await startPasskeyRegistration(pool, {
       personId: viewer.personId,
       displayName: viewer.displayName,
@@ -193,26 +254,10 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
 
     const token = getCookie(c, PASSKEY_COOKIE)
     setCookie(c, PASSKEY_COOKIE, '', clearedCookie())
+
+    const body = await readJson(c, passkeyRegisterBody, SMALL_BODY)
     if (!token) throw new HttpError(400, 'Passkey setup expired. Try again.')
-
-    let payload: unknown
-    try {
-      payload = await c.req.json()
-    } catch {
-      throw new HttpError(400, 'That request could not be read.')
-    }
-
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      throw new HttpError(400, 'That request could not be read.')
-    }
-
-    const response = (payload as Record<string, unknown>).response
-    if (
-      !response ||
-      typeof response !== 'object' ||
-      Array.isArray(response) ||
-      typeof (response as { id?: unknown }).id !== 'string'
-    ) {
+    if (!body.response.response) {
       throw new HttpError(400, 'Passkey response is missing.')
     }
 
@@ -221,12 +266,12 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
       created = await finishPasskeyRegistration(pool, {
         token,
         personId: viewer.personId,
-        response: response as RegistrationResponseJSON,
+        response: body.response as unknown as RegistrationResponseJSON,
         publicUrl: services.config.publicUrl,
         now: services.now(),
       })
     } catch (error) {
-      console.error('passkey register failed:', error instanceof Error ? error.message : error)
+      logError('auth.passkey_register', error, { requestId: c.get('requestId') })
       throw new HttpError(400, 'Could not verify that passkey. Try again.')
     }
 
@@ -239,25 +284,38 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
   defineRoute(app, 'DELETE', '/api/me/passkeys/:id', async (c) => {
     const viewer = c.get('viewer')!
     const id = pathParam(c, 'id')
-    if (!id) throw new HttpError(404, 'Not found.')
+    if (!id || id.length > 1024) throw new HttpError(404, 'Not found.')
 
-    const count = await pool.query<{ count: string }>(
-      `SELECT (
-         (SELECT count(*) FROM logins WHERE person_id = $1) +
-         (SELECT count(*) FROM passkeys WHERE person_id = $1)
-       )::text AS count`,
-      [viewer.personId],
-    )
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      const scoped = forPerson(client, viewer.personId)
+      await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
-    if (Number(count.rows[0]?.count ?? 0) <= 1) {
-      throw new HttpError(400, 'One login must stay. Link another before removing this passkey.')
+      const count = await scoped.query<{ count: string }>(
+        `SELECT (
+           (SELECT count(*) FROM logins WHERE person_id = $1) +
+           (SELECT count(*) FROM passkeys WHERE person_id = $1)
+         )::text AS count`,
+      )
+
+      if (Number(count.rows[0]?.count ?? 0) <= 1) {
+        throw new HttpError(400, 'One login must stay. Link another before removing this passkey.')
+      }
+
+      const result = await scoped.query(
+        'DELETE FROM passkeys WHERE person_id = $1 AND id = $2',
+        [id],
+      )
+      if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
+
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
     }
-
-    const result = await pool.query('DELETE FROM passkeys WHERE id = $1 AND person_id = $2', [
-      id,
-      viewer.personId,
-    ])
-    if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
 
     await record(pool, viewer.personId, 'passkey.remove', id)
     return c.json({ ok: true })
@@ -265,11 +323,14 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
 
   defineRoute(app, 'GET', '/api/me/accounts', async (c) => {
     const viewer = c.get('viewer')!
+    const scoped = forPerson(pool, viewer.personId)
 
-    const result = await pool.query<AccountRow>(
+    const result = await scoped.query<AccountRow>(
       `SELECT tag, name, town_hall, clan_tag, clan_name, rank, primary_account, proven_at
-         FROM clash_accounts WHERE person_id = $1 ORDER BY primary_account DESC, proven_at`,
-      [viewer.personId],
+         FROM clash_accounts WHERE person_id = $1
+         ORDER BY primary_account DESC, proven_at ASC, tag ASC
+         LIMIT $2`,
+      [MAX_ACCOUNTS_PER_PERSON],
     )
 
     const now = services.now()
@@ -322,16 +383,37 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     if (!tag) throw new HttpError(400, 'That player tag is not valid.')
     if (!services.clash) throw new HttpError(503, 'The game is not set up yet.', 'game-unavailable')
 
+    const now = services.now()
+    const userLimited = await hit(
+      pool,
+      `verify-user:${viewer.personId}`,
+      { limit: 15, windowMs: 10 * 60 * 1000 },
+      now,
+    )
+    if (!userLimited.allowed) {
+      throw new HttpError(429, 'Too many tries. Wait ten minutes and try again.')
+    }
+
     const limited = await hit(
       pool,
       `verify:${viewer.personId}:${tag}`,
       { limit: 5, windowMs: 10 * 60 * 1000 },
-      services.now(),
+      now,
     )
     if (!limited.allowed) throw new HttpError(429, 'Too many tries. Wait ten minutes and try again.')
 
-    const matched = await services.clash.verifyPlayerToken(tag, body.token)
-    if (!matched) throw new HttpError(400, 'That token did not match. Get a new one in the game and try again.')
+    let matched = false
+    try {
+      matched = await services.clash.verifyPlayerToken(tag, body.token)
+    } catch (error) {
+      if (error instanceof ClashUnavailable) {
+        throw new HttpError(503, error.message, 'game-unavailable')
+      }
+      throw error
+    }
+    if (!matched) {
+      throw new HttpError(400, 'That token did not match. Get a new one in the game and try again.')
+    }
 
     const owner = await pool.query<{ person_id: string }>(
       'SELECT person_id FROM clash_accounts WHERE tag = $1',
@@ -342,37 +424,83 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     }
 
     const player = await services.clash.getPlayer(tag).catch(() => null)
-    const now = services.now()
     const inHome = player?.clanTag ? services.config.homeClanTags.includes(player.clanTag) : false
 
-    const hasPrimary = await pool.query(
-      'SELECT 1 FROM clash_accounts WHERE person_id = $1 AND primary_account LIMIT 1',
-      [viewer.personId],
-    )
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      const scoped = forPerson(client, viewer.personId)
+      await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
-    await pool.query(
-      `INSERT INTO clash_accounts (tag, person_id, proven_at, name, town_hall, clan_tag, clan_name, rank,
-         refreshed_at, primary_account, home_seen_at, home_rank)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $3, $9, $10, $11)
-       ON CONFLICT (tag) DO UPDATE SET
-         person_id = EXCLUDED.person_id, proven_at = EXCLUDED.proven_at, name = EXCLUDED.name,
-         town_hall = EXCLUDED.town_hall, clan_tag = EXCLUDED.clan_tag, clan_name = EXCLUDED.clan_name,
-         rank = EXCLUDED.rank, refreshed_at = EXCLUDED.refreshed_at,
-         home_seen_at = EXCLUDED.home_seen_at, home_rank = EXCLUDED.home_rank`,
-      [
-        tag,
-        viewer.personId,
-        now,
-        player?.name ?? null,
-        player?.townHall ?? null,
-        player?.clanTag ?? null,
-        player?.clanName ?? null,
-        player?.role ?? null,
-        hasPrimary.rowCount === 0,
-        inHome ? now : null,
-        inHome ? (player?.role ?? null) : null,
-      ],
-    )
+      const countRes = await scoped.query<{ count: string; already_owned: boolean }>(
+        `SELECT count(*)::text AS count,
+                bool_or(tag = $2) AS already_owned
+           FROM clash_accounts WHERE person_id = $1`,
+        [tag],
+      )
+      const existingCount = Number(countRes.rows[0]?.count ?? 0)
+      const alreadyOwned = countRes.rows[0]?.already_owned === true
+      if (!alreadyOwned && existingCount >= MAX_ACCOUNTS_PER_PERSON) {
+        throw new HttpError(400, 'Too many linked Clash accounts on one profile.')
+      }
+
+      const hasPrimary = await scoped.query(
+        'SELECT 1 FROM clash_accounts WHERE person_id = $1 AND primary_account LIMIT 1',
+      )
+
+      const upserted = await client.query(
+        `INSERT INTO clash_accounts (
+           tag, person_id, proven_at, name, town_hall, clan_tag, clan_name, rank,
+           refreshed_at, primary_account, home_seen_at, home_rank
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $3, $9, $10, $11)
+         ON CONFLICT (tag) DO UPDATE SET
+           proven_at = EXCLUDED.proven_at,
+           name = COALESCE(EXCLUDED.name, clash_accounts.name),
+           town_hall = COALESCE(EXCLUDED.town_hall, clash_accounts.town_hall),
+           clan_tag = CASE WHEN $12 THEN EXCLUDED.clan_tag ELSE clash_accounts.clan_tag END,
+           clan_name = CASE WHEN $12 THEN EXCLUDED.clan_name ELSE clash_accounts.clan_name END,
+           rank = CASE WHEN $12 THEN EXCLUDED.rank ELSE clash_accounts.rank END,
+           refreshed_at = CASE WHEN $12 THEN EXCLUDED.refreshed_at ELSE clash_accounts.refreshed_at END,
+           home_seen_at = CASE
+             WHEN $12 AND EXCLUDED.home_seen_at IS NOT NULL THEN EXCLUDED.home_seen_at
+             ELSE clash_accounts.home_seen_at
+           END,
+           home_rank = CASE
+             WHEN $12 AND EXCLUDED.home_seen_at IS NOT NULL THEN EXCLUDED.home_rank
+             ELSE clash_accounts.home_rank
+           END
+         WHERE clash_accounts.person_id = EXCLUDED.person_id`,
+        [
+          tag,
+          viewer.personId,
+          now,
+          player?.name ?? null,
+          player?.townHall ?? null,
+          player?.clanTag ?? null,
+          player?.clanName ?? null,
+          player?.role ?? null,
+          !alreadyOwned && hasPrimary.rowCount === 0,
+          inHome ? now : null,
+          inHome ? (player?.role ?? null) : null,
+          player !== null,
+        ],
+      )
+
+      if (upserted.rowCount === 0) {
+        throw new HttpError(
+          409,
+          'This account is linked to another Nations member. Ask a leader for help.',
+        )
+      }
+
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
 
     await record(pool, viewer.personId, 'clash.link', tag)
 
@@ -387,17 +515,18 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const tag = normaliseTag(pathParam(c, 'tag'))
     if (!tag) throw new HttpError(404, 'Not found.')
 
-    const result = await pool.query('DELETE FROM clash_accounts WHERE tag = $1 AND person_id = $2', [
-      tag,
-      viewer.personId,
-    ])
+    const scoped = forPerson(pool, viewer.personId)
+    const result = await scoped.query(
+      'DELETE FROM clash_accounts WHERE person_id = $1 AND tag = $2',
+      [tag],
+    )
     if (result.rowCount === 0) throw new HttpError(404, 'Not found.')
 
-    await pool.query(
+    await scoped.query(
       `UPDATE clash_accounts SET primary_account = true
-        WHERE tag = (SELECT tag FROM clash_accounts WHERE person_id = $1 ORDER BY proven_at LIMIT 1)
+        WHERE person_id = $1
+          AND tag = (SELECT tag FROM clash_accounts WHERE person_id = $1 ORDER BY proven_at ASC, tag ASC LIMIT 1)
           AND NOT EXISTS (SELECT 1 FROM clash_accounts WHERE person_id = $1 AND primary_account)`,
-      [viewer.personId],
     )
 
     await record(pool, viewer.personId, 'clash.unlink', tag)
@@ -412,22 +541,22 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      const owned = await client.query(
-        'SELECT 1 FROM clash_accounts WHERE tag = $1 AND person_id = $2 FOR UPDATE',
-        [tag, viewer.personId],
+      const scoped = forPerson(client, viewer.personId)
+      await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
+      const owned = await scoped.query(
+        'SELECT 1 FROM clash_accounts WHERE person_id = $1 AND tag = $2 FOR UPDATE',
+        [tag],
       )
       if (owned.rowCount === 0) throw new HttpError(404, 'Not found.')
 
-      await client.query('UPDATE clash_accounts SET primary_account = false WHERE person_id = $1', [
-        viewer.personId,
-      ])
-      await client.query(
-        'UPDATE clash_accounts SET primary_account = true WHERE tag = $1 AND person_id = $2',
-        [tag, viewer.personId],
+      await scoped.query('UPDATE clash_accounts SET primary_account = false WHERE person_id = $1')
+      await scoped.query(
+        'UPDATE clash_accounts SET primary_account = true WHERE person_id = $1 AND tag = $2',
+        [tag],
       )
       await client.query('COMMIT')
     } catch (error) {
-      await client.query('ROLLBACK')
+      await client.query('ROLLBACK').catch(() => undefined)
       throw error
     } finally {
       client.release()
@@ -443,7 +572,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     await readJson(c, object({ confirm: choose(['DELETE'] as const) }))
 
     await record(pool, viewer.personId, 'account.delete', viewer.personId)
-    await pool.query('DELETE FROM people WHERE id = $1', [viewer.personId])
+    await forPerson(pool, viewer.personId).query('DELETE FROM people WHERE id = $1')
     setCookie(c, SESSION_COOKIE, '', clearedCookie())
 
     return c.json({ ok: true })
@@ -452,11 +581,12 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
   defineRoute(app, 'GET', '/api/notifications', async (c) => {
     const viewer = c.get('viewer')!
     const page = readPage(c.req.query('page'))
+    const scoped = forPerson(pool, viewer.personId)
 
-    const result = await pool.query<NotificationRow>(
+    const result = await scoped.query<NotificationRow>(
       `SELECT id, kind, body, link, read, created_at FROM notifications
-        WHERE person_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-      [viewer.personId, 21, (page - 1) * 20],
+        WHERE person_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
+      [21, (page - 1) * 20],
     )
 
     const unread = await unreadNotifications(pool, viewer.personId)
@@ -478,6 +608,7 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
 
   defineRoute(app, 'POST', '/api/notifications/read', async (c) => {
     const viewer = c.get('viewer')!
+    const scoped = forPerson(pool, viewer.personId)
     const body = await readJson(
       c,
       object(
@@ -487,11 +618,11 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     )
 
     if (body.all) {
-      await pool.query('UPDATE notifications SET read = true WHERE person_id = $1', [viewer.personId])
+      await scoped.query('UPDATE notifications SET read = true WHERE person_id = $1')
     } else if (body.ids && body.ids.length > 0) {
-      await pool.query(
+      await scoped.query(
         'UPDATE notifications SET read = true WHERE person_id = $1 AND id = ANY($2::text[])',
-        [viewer.personId, body.ids],
+        [body.ids],
       )
     }
 
@@ -507,10 +638,10 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const viewer = c.get('viewer')!
     const body = await readJson(c, object({ kind: choose(KINDS), on: yesOrNo() }))
 
-    await pool.query(
+    await forPerson(pool, viewer.personId).query(
       `INSERT INTO notification_settings (person_id, kind, on_value) VALUES ($1, $2, $3)
        ON CONFLICT (person_id, kind) DO UPDATE SET on_value = EXCLUDED.on_value`,
-      [viewer.personId, body.kind, body.on],
+      [body.kind, body.on],
     )
 
     return c.json({ settings: await readSettings(pool, viewer.personId) })
@@ -525,26 +656,63 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const viewer = c.get('viewer')!
     const body = await readJson(c, pushBody)
 
-    if (!body.endpoint.startsWith('https://')) throw new HttpError(400, 'That push address is not valid.')
+    if (!body.endpoint.startsWith('https://')) {
+      throw new HttpError(400, 'That push address is not valid.')
+    }
     if (!pushEndpointAllowed(body.endpoint)) {
       throw new HttpError(400, 'That push service is not on the list.')
     }
+    if (!isValidPushKeys(body.keys.p256dh, body.keys.auth)) {
+      throw new HttpError(400, 'Those push encryption keys are not valid.')
+    }
 
-    const today = await pool.query<{ count: string }>(
-      `SELECT count(*)::text AS count FROM push_subscriptions
-        WHERE person_id = $1 AND created_at > now() - interval '1 day'`,
-      [viewer.personId],
-    )
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      const scoped = forPerson(client, viewer.personId)
+      await scoped.query('SELECT 1 FROM people WHERE id = $1 FOR UPDATE')
 
-    if (Number(today.rows[0]?.count ?? 0) >= 10) throw new HttpError(429, 'Too many devices today.')
+      const today = await scoped.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM push_subscriptions
+          WHERE person_id = $1 AND created_at > now() - interval '1 day'`,
+      )
 
-    await pool.query(
-      `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (endpoint) DO UPDATE SET person_id = EXCLUDED.person_id,
-         p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`,
-      [randomUUID(), viewer.personId, body.endpoint, body.keys.p256dh, body.keys.auth],
-    )
+      if (Number(today.rows[0]?.count ?? 0) >= 10) {
+        throw new HttpError(429, 'Too many devices today.')
+      }
+
+      const upserted = await client.query<{ id: string }>(
+        `INSERT INTO push_subscriptions (id, person_id, endpoint, p256dh, auth)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (endpoint) DO UPDATE SET
+           person_id = EXCLUDED.person_id,
+           p256dh = EXCLUDED.p256dh,
+           auth = EXCLUDED.auth
+         RETURNING id`,
+        [randomUUID(), viewer.personId, body.endpoint, body.keys.p256dh, body.keys.auth],
+      )
+
+      const subscriptionId = upserted.rows[0]?.id
+      if (subscriptionId) {
+        // Clear any pending push deliveries queued for a previous account on
+        // this shared browser endpoint.
+        await client.query(
+          `DELETE FROM push_deliveries d
+            USING notifications n
+            WHERE d.subscription_id = $1
+              AND d.notification_id = n.id
+              AND n.person_id <> $2`,
+          [subscriptionId, viewer.personId],
+        )
+      }
+
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
 
     return c.json({ ok: true })
   })
@@ -553,10 +721,10 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
     const viewer = c.get('viewer')!
     const body = await readJson(c, object({ endpoint: text({ min: 1, max: 1_000 }) }))
 
-    await pool.query('DELETE FROM push_subscriptions WHERE person_id = $1 AND endpoint = $2', [
-      viewer.personId,
-      body.endpoint,
-    ])
+    await forPerson(pool, viewer.personId).query(
+      'DELETE FROM push_subscriptions WHERE person_id = $1 AND endpoint = $2',
+      [body.endpoint],
+    )
     return c.json({ ok: true })
   })
 
@@ -573,29 +741,12 @@ export function registerMeRoutes(app: Hono<Env>, pool: Pool, services: Services)
   defineRoute(app, 'PUT', '/api/me/villages/:id/plan', () => trackerUnavailable())
 }
 
-// SECURITY T20: only the real push services are accepted. The site never fetches
-// a subscriber's address itself, so this is a write-time allowlist, not SSRF.
-export function pushEndpointAllowed(endpoint: string): boolean {
-  try {
-    const url = new URL(endpoint)
-    if (url.protocol !== 'https:') return false
-
-    return (
-      url.hostname === 'fcm.googleapis.com' ||
-      url.hostname === 'updates.push.services.mozilla.com' ||
-      url.hostname === 'push.services.mozilla.com' ||
-      url.hostname === 'web.push.apple.com' ||
-      url.hostname.endsWith('.notify.windows.com') ||
-      url.hostname.endsWith('.push.apple.com')
-    )
-  } catch {
-    return false
-  }
-}
-
-async function readSettings(pool: Pool, personId: string): Promise<Record<string, boolean>> {  const result = await pool.query<{ kind: string; on_value: boolean }>(
+async function readSettings(
+  pool: Queryable,
+  personId: string,
+): Promise<Record<string, boolean>> {
+  const result = await forPerson(pool, personId).query<{ kind: string; on_value: boolean }>(
     'SELECT kind, on_value FROM notification_settings WHERE person_id = $1',
-    [personId],
   )
 
   const settings: Record<string, boolean> = Object.fromEntries(KINDS.map((kind) => [kind, true]))

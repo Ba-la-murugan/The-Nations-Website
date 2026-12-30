@@ -1,6 +1,8 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import type { Env } from '../app.ts'
+import { refreshPersonClashAccounts } from '../clash/refresh.ts'
+import { assertContract } from '../data/botdb.ts'
 import { defineRoute } from './routes.ts'
 import { readJson } from './body.ts'
 import { HttpError } from './errors.ts'
@@ -34,28 +36,36 @@ function levelOf(row: PersonRow): ViewerLevel {
   return LEVELS[Math.max(game, roleLevel)] ?? 'guest'
 }
 
+function escapeIlike(raw: string): string {
+  return raw.slice(0, 100).replace(/[\\%_]/g, '\\$&')
+}
+
 async function people(
   pool: Pool,
-  q: string,
+  rawQuery: string,
   page: number,
 ): Promise<{ rows: PersonRow[]; hasMore: boolean }> {
+  const q = rawQuery.trim().slice(0, 100)
+  const escaped = escapeIlike(q)
+
   const result = await pool.query<PersonRow>(
     `SELECT p.id, p.display_name, p.picture_url, p.role, p.cwl_member,
             (SELECT max(s.last_seen_at) FROM sessions s WHERE s.person_id = p.id) AS last_seen_at,
             (SELECT max(CASE WHEN a.home_seen_at IS NOT NULL AND a.home_seen_at > now() - interval '7 days'
                              THEN CASE WHEN a.home_rank IN ('coLeader', 'leader') THEN 2 ELSE 1 END END)
                FROM clash_accounts a WHERE a.person_id = p.id) AS game_level,
-            ARRAY(SELECT l.provider FROM logins l WHERE l.person_id = p.id) AS logins,
+            ARRAY(SELECT l.provider FROM logins l WHERE l.person_id = p.id ORDER BY l.provider ASC) AS logins,
             (SELECT json_agg(json_build_object('tag', a.tag, 'name', a.name,
-                                              'clan_name', a.clan_name, 'rank', a.rank))
+                                              'clan_name', a.clan_name, 'rank', a.rank)
+                             ORDER BY a.primary_account DESC, a.tag ASC)
                FROM clash_accounts a WHERE a.person_id = p.id) AS accounts
        FROM people p
-      WHERE ($1 = '' OR p.display_name ILIKE '%' || $1 || '%'
+      WHERE ($1 = '' OR p.display_name ILIKE '%' || $2 || '%' ESCAPE '\\'
              OR EXISTS (SELECT 1 FROM clash_accounts a
-                         WHERE a.person_id = p.id AND a.tag ILIKE '%' || $1 || '%'))
-      ORDER BY p.created_at
-      LIMIT $2 OFFSET $3`,
-    [q, 51, (page - 1) * 50],
+                         WHERE a.person_id = p.id AND a.tag ILIKE '%' || $2 || '%' ESCAPE '\\'))
+      ORDER BY p.created_at ASC, p.id ASC
+      LIMIT $3 OFFSET $4`,
+    [q, escaped, 51, (page - 1) * 50],
   )
 
   return { rows: result.rows.slice(0, 50), hasMore: result.rows.length > 50 }
@@ -85,7 +95,7 @@ async function notify(pool: Pool, personId: string, body: string): Promise<void>
 export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Services): void {
   defineRoute(app, 'GET', '/api/admin/users', async (c) => {
     const page = readPage(c.req.query('page'))
-    const data = await people(pool, (c.req.query('q') ?? '').trim(), page)
+    const data = await people(pool, c.req.query('q') ?? '', page)
 
     return c.json({
       users: data.rows.map((row) => ({
@@ -105,7 +115,7 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
 
   defineRoute(app, 'GET', '/api/admin/roles', async (c) => {
     const page = readPage(c.req.query('page'))
-    const data = await people(pool, (c.req.query('q') ?? '').trim(), page)
+    const data = await people(pool, c.req.query('q') ?? '', page)
 
     return c.json({
       people: data.rows.map((row) => ({
@@ -221,7 +231,11 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
     }
     if (!body.mark) await endAllSessions(pool, id)
 
-    await notify(pool, id, body.mark ? 'You are now in the CWL team.' : 'You are no longer in the CWL team.')
+    await notify(
+      pool,
+      id,
+      body.mark ? 'You are now in the CWL team.' : 'You are no longer in the CWL team.',
+    )
     await record(pool, viewer.personId, 'cwl-team.change', id, ['cwl_member'])
 
     return c.json({ ok: true })
@@ -252,6 +266,16 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
       throw new HttpError(403, 'That person has the same or a higher role than you.')
     }
 
+    // S8: refresh linked Clash accounts first so players who recently left a
+    // home clan have their stored clan_tag updated before clearing home_seen_at.
+    await refreshPersonClashAccounts(
+      pool,
+      services.clash,
+      services.config.homeClanTags,
+      id,
+      services.now(),
+    ).catch(() => 0)
+
     await pool.query(
       `UPDATE clash_accounts SET home_seen_at = NULL, home_rank = NULL
         WHERE person_id = $1 AND (clan_tag IS NULL OR NOT (clan_tag = ANY($2::text[])))`,
@@ -264,19 +288,20 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
 
   defineRoute(app, 'GET', '/api/admin/record', async (c) => {
     const page = readPage(c.req.query('page'))
-    const person = c.req.query('person') ?? ''
-    const action = c.req.query('action') ?? ''
+    const person = (c.req.query('person') ?? '').trim().slice(0, 100)
+    const action = (c.req.query('action') ?? '').trim().slice(0, 100)
 
     const result = await pool.query<{
+      id: string
       at: Date
       actor_id: string | null
       action: string
       target: string | null
       fields: string[]
     }>(
-      `SELECT at, actor_id, action, target, fields FROM change_record
+      `SELECT id, at, actor_id, action, target, fields FROM change_record
         WHERE ($1 = '' OR actor_id = $1) AND ($2 = '' OR action = $2)
-        ORDER BY at DESC LIMIT $3 OFFSET $4`,
+        ORDER BY at DESC, id DESC LIMIT $3 OFFSET $4`,
       [person, action, 51, (page - 1) * 50],
     )
 
@@ -301,6 +326,13 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
       database = false
     }
 
+    let botError: string | null = null
+    try {
+      await assertContract(pool)
+    } catch (error) {
+      botError = error instanceof HttpError ? error.message : "The bot's database did not answer."
+    }
+
     return c.json({
       database,
       services: [
@@ -312,7 +344,7 @@ export function registerAdminRoutes(app: Hono<Env>, pool: Pool, services: Servic
         {
           name: "The bot's database",
           lastSuccess: null,
-          lastError: "The bot's tables are not available until T-P6-00.",
+          lastError: botError,
         },
         {
           name: 'Google login',

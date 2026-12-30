@@ -146,8 +146,18 @@ export async function consumeAttempt(
   return row
 }
 
-async function formPost(url: string, body: URLSearchParams, fetchImpl: FetchLike, init: RequestInit = {}): Promise<Response> {
+const OAUTH_TIMEOUT_MS = 10_000
+
+async function fetchOAuth(url: string | URL, fetchImpl: FetchLike, init: RequestInit = {}): Promise<Response> {
   return fetchImpl(url, {
+    ...init,
+    redirect: 'error',
+    signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
+  })
+}
+
+async function formPost(url: string, body: URLSearchParams, fetchImpl: FetchLike, init: RequestInit = {}): Promise<Response> {
+  return fetchOAuth(url, fetchImpl, {
     ...init,
     method: 'POST',
     headers: {
@@ -187,7 +197,7 @@ async function discordProfile(
   const token = (await tokenResponse.json().catch(() => null)) as { access_token?: unknown } | null
   if (!token || typeof token.access_token !== 'string') throw new Error('discord token missing')
 
-  const meResponse = await fetchImpl(DISCORD_ME, {
+  const meResponse = await fetchOAuth(DISCORD_ME, fetchImpl, {
     headers: { Authorization: `Bearer ${token.access_token}`, Accept: 'application/json' },
   }).catch(() => null)
 
@@ -227,7 +237,7 @@ async function bandProfile(
   tokenUrl.searchParams.set('code', code)
   tokenUrl.searchParams.set('redirect_uri', redirectUri)
 
-  const tokenResponse = await fetchImpl(tokenUrl, {
+  const tokenResponse = await fetchOAuth(tokenUrl, fetchImpl, {
     method: 'GET',
     headers: {
       Authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString('base64')}`,
@@ -243,7 +253,7 @@ async function bandProfile(
   const profileUrl = new URL(BAND_PROFILE)
   profileUrl.searchParams.set('access_token', token.access_token)
 
-  const profileResponse = await fetchImpl(profileUrl, {
+  const profileResponse = await fetchOAuth(profileUrl, fetchImpl, {
     headers: { Accept: 'application/json' },
   }).catch(() => null)
 
@@ -292,7 +302,7 @@ async function googleProfile(
   const token = (await tokenResponse.json().catch(() => null)) as { access_token?: unknown } | null
   if (!token || typeof token.access_token !== 'string') throw new Error('google token missing')
 
-  const userResponse = await fetchImpl(GOOGLE_USERINFO, {
+  const userResponse = await fetchOAuth(GOOGLE_USERINFO, fetchImpl, {
     headers: { Authorization: `Bearer ${token.access_token}`, Accept: 'application/json' },
   }).catch(() => null)
 

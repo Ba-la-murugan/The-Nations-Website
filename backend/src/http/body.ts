@@ -8,6 +8,34 @@ export const SMALL_BODY = 16 * 1024
 export const VILLAGE_BODY = 256 * 1024
 export const HELP_DESK_BODY = 64 * 1024
 
+async function readBoundedText(c: Context, maxBytes: number): Promise<string> {
+  const stream = c.req.raw.body
+  if (!stream) return ''
+
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value) {
+        total += value.byteLength
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined)
+          throw new HttpError(413, 'That is too large to send.')
+        }
+        chunks.push(value)
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return Buffer.concat(chunks, total).toString('utf8')
+}
+
 export async function readJson<T>(
   c: Context,
   schema: Schema<T>,
@@ -24,9 +52,10 @@ export async function readJson<T>(
     throw new HttpError(415, 'Send this as JSON.')
   }
 
-  const raw = await c.req.text()
+  // Read the stream chunk by chunk so chunked bodies without Content-Length
+  // stop immediately at maxBytes instead of buffering into memory.
+  const raw = await readBoundedText(c, maxBytes)
 
-  // The declared length can lie, so the real one is checked too.
   if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
     throw new HttpError(413, 'That is too large to send.')
   }

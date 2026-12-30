@@ -90,6 +90,27 @@ type Parsed<S extends Shape> = {
   [K in keyof S]: S[K] extends Schema<infer T> ? T : never
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+export function unknownObject(): Schema<Record<string, unknown>> {
+  return {
+    parse(value, path = 'value') {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new InputError(`${path} must be an object.`)
+      }
+
+      const input = value as Record<string, unknown>
+      for (const key of Object.keys(input)) {
+        if (FORBIDDEN_KEYS.has(key)) {
+          throw new InputError(`${path} has a forbidden field: ${key}.`)
+        }
+      }
+
+      return input
+    },
+  }
+}
+
 export function object<S extends Shape>(
   shape: S,
   options: { optional?: readonly (keyof S)[] } = {},
@@ -105,7 +126,9 @@ export function object<S extends Shape>(
       const input = value as Record<string, unknown>
 
       for (const key of Object.keys(input)) {
-        if (!(key in shape)) throw new InputError(`${path} has an unknown field: ${key}.`)
+        if (FORBIDDEN_KEYS.has(key) || !Object.hasOwn(shape, key)) {
+          throw new InputError(`${path} has an unknown field: ${key}.`)
+        }
       }
 
       const result: Record<string, unknown> = {}
@@ -113,7 +136,7 @@ export function object<S extends Shape>(
       for (const key of Object.keys(shape) as (keyof S)[]) {
         const field = String(key)
 
-        if (!(field in input)) {
+        if (!Object.hasOwn(input, field) || input[field] === undefined) {
           if (optional.has(key)) continue
           throw new InputError(`${path}.${field} is required.`)
         }
