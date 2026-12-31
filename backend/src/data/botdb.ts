@@ -24,6 +24,7 @@ export type BoardRow = {
   filled: number
   month: string
   savedAt: string
+  badgeUrl: string | null
 }
 
 export type BoardData = {
@@ -76,6 +77,24 @@ function cleanBoardText(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null
   const cleaned = value.replace(CONTROL_CHARS_GLOBAL_RE, ' ').replace(/\s+/g, ' ').trim()
   return cleaned.length > 0 ? cleaned.slice(0, max) : null
+}
+
+function parseBadgeUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 500) return null
+  if (/\s/.test(raw) || CONTROL_CHARS_RE.test(raw)) return null
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null
+    if (
+      parsed.hostname !== 'api-assets.clashofclans.com' &&
+      !parsed.hostname.endsWith('.clashofclans.com')
+    ) {
+      return null
+    }
+    return parsed.toString()
+  } catch {
+    return null
+  }
 }
 
 function parseBoardInt(value: unknown, min: number, max: number): number | null {
@@ -165,8 +184,9 @@ export async function readBoard(pool: Pool): Promise<BoardData> {
         cwl_month: unknown
         sort_order: unknown
         checked_at: unknown
+        badge_url: unknown
       }>(
-        `SELECT tag, name, league, filled, spots, state, cwl_month, sort_order, checked_at
+        `SELECT tag, name, league, filled, spots, state, cwl_month, sort_order, checked_at, badge_url
          FROM bot.board
          ORDER BY sort_order ASC, name ASC`,
       ),
@@ -217,6 +237,7 @@ export async function readBoard(pool: Pool): Promise<BoardData> {
         filled,
         month: cleanBoardText(row.cwl_month, 20) ?? '',
         savedAt,
+        badgeUrl: parseBadgeUrl(row.badge_url),
       })
     }
 

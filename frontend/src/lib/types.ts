@@ -48,6 +48,7 @@ export type BoardRow = {
   filled: number
   month: string
   savedAt: string
+  badgeUrl: string | null
 }
 
 export type Board = {

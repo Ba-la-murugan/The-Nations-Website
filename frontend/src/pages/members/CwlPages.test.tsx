@@ -37,6 +37,7 @@ const OPEN_ROW = {
   filled: 26,
   month: '2026-12',
   savedAt: new Date().toISOString(),
+  badgeUrl: 'https://api-assets.clashofclans.com/badges/70/nations-m1.png',
 }
 
 describe('CwlBoardPage checkedAt freshness handling', () => {
@@ -117,5 +118,8 @@ describe('CwlBoardPage checkedAt freshness handling', () => {
     expect(container.querySelector('[role="status"]')).toBeNull()
     expect(container.textContent).toContain('4 open')
     expect(container.textContent).toContain('Open in game')
+    expect(container.querySelector('img.clash-inline-icon')?.getAttribute('src')).toContain(
+      'api-assets.clashofclans.com/badges/70/nations-m1.png',
+    )
   })
 })
