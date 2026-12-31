@@ -263,7 +263,7 @@ export function CwlBoardPage() {
                         <tr key={`${row.tag}-${row.month}`}>
                           <td>
                             <span className="row" style={{ gap: '8px', alignItems: 'center' }}>
-                              <InlineClanBadge name={row.name} badgeUrl={row.badgeUrl} size={28} />
+                              <InlineClanBadge name={row.name} badgeUrl={row.badgeUrl} size={36} />
                               <span>
                                 <strong>{row.name}</strong>
                                 <div className="tag" style={{ fontSize: 'var(--text-label)' }}>{row.tag}</div>
