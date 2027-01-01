@@ -3,6 +3,18 @@
 Public documentation for this repository. Everything here describes what the
 code does today.
 
+## Repository layout
+
+| Folder | What it holds |
+|---|---|
+| `backend/` | Node.js API and server (Hono), PostgreSQL migrations, sign-in, push, scheduled jobs |
+| `frontend/` | React pages, dashboard, and the installable app (PWA) |
+| `db/local/` | Local database setup SQL that `just db-setup` runs on the PC |
+| `.github/` | CI workflows and the production image build |
+| `docs/` | This documentation |
+
+## Pages in this documentation
+
 | Page | What it covers |
 |---|---|
 | [Pages and API](features.md) | Every page and API group, and the settings it needs |

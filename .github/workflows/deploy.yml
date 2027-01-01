@@ -1,8 +1,13 @@
 name: deploy
 
-# Production deploys run only on the owner's explicit trigger on master, after
-# /shipcheck and a manual backup. The image is already on GHCR (ci.yml).
+# Production deploys run automatically after a successful ci run on master
+# (the image is already on GHCR), or on the owner's explicit manual trigger.
+# Run /shipcheck and a manual backup before pushing production changes.
 on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [master]
   workflow_dispatch:
     inputs:
       confirm:
@@ -17,7 +22,7 @@ jobs:
   deploy:
     name: deploy
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/master' && github.event.inputs.confirm == 'deploy'
+    if: (github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'deploy') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master')
     steps:
       - name: Ask Dokploy to pull and restart
         env:

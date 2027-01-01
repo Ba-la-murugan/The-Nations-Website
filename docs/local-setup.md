@@ -6,6 +6,7 @@ The site runs on the PC in Docker. Nothing here runs on the production server.
 
 - Docker Desktop with Compose v2
 - [just](https://github.com/casey/just)
+- Node.js at the version in `.node-version` (currently 26.15.1), only if you run the folders without Docker
 - Ports 5173 and 8787 free on `127.0.0.1`
 
 ## First run
@@ -32,11 +33,14 @@ normal shutdown.
 | `just up` | Start in the background without rebuilding |
 | `just dev` | Start with watching and logs |
 | `just logs` | Follow the logs of a running stack |
-| `just test` | Tests in both folders, against the source on disk |
-| `just lint` | Type checks in both folders |
+| `just test` | Tests in both folders, against the source on disk. Run `just db-setup` first: the database tests need `nations_test` |
+| `just lint` | Security guardrails, then type checks in both folders |
+| `just build` | Build the Docker images without starting anything |
 | `just build-pages` | Production build of the React pages |
 | `just rebuild` | Rebuild the images, then start in the background |
 | `just down` | Stop the containers; the database volume stays |
+
+Compose sets the project name to `nations-site`, so every container, image, and network of this stack starts with that prefix.
 
 ## The three services
 
@@ -56,6 +60,21 @@ and links (`CLASH_API_KEY`, the login apps, the push keys, the three links).
 Start from `backend/.env.example`, fill in your own values, and keep the file
 out of Git (it is ignored already). To run the backend without Docker, give the
 same file to Node with `--env-file=.env`.
+
+## Running without Docker
+
+```powershell
+npm ci --prefix frontend
+npm ci --prefix backend
+npm test --prefix frontend
+npm test --prefix backend
+```
+
+The backend needs a Postgres database and its settings (see
+[The server](server.md)). `DATABASE_URL` has no default, and
+`TEST_DATABASE_URL` is needed for the database tests. The server reads the
+environment directly: a `.env` file is only read when you pass it with
+`--env-file=.env`. Never commit a real `.env` file; it is ignored already.
 
 ## Resetting local data
 

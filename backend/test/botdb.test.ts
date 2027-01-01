@@ -64,6 +64,7 @@ describe('botdb', () => {
               cwl_month: '2026-12',
               sort_order: 1,
               checked_at: rowChecked,
+              badge_url: 'https://api-assets.clashofclans.com/badges/70/nations-m1.png',
             },
             // Invalid rows that must be skipped without crashing or passing nulls.
             {
@@ -138,6 +139,7 @@ describe('botdb', () => {
       spots: 30,
       filled: 26,
       position: 1,
+      badgeUrl: 'https://api-assets.clashofclans.com/badges/70/nations-m1.png',
     })
 
     // When board_checked_at is absent, fall back to max valid row checked_at.

@@ -1,19 +1,24 @@
 import { describe, expect, test } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+// @ts-expect-error -- frontend types are browser-only; this test runs in Node under Vitest
+import { readFileSync } from 'node:fs'
 import manifestText from '../../public/manifest.webmanifest?raw'
 import serviceWorker from '../../public/sw.js?raw'
 import offlinePage from '../../public/offline.html?raw'
-import icon192 from '../../public/icons/icon-192.svg?raw'
-import icon512 from '../../public/icons/icon-512.svg?raw'
 import { InstallPrompt, iosDevice } from '../components/InstallPrompt'
 
 // S22's checks: the manifest, the service worker, the offline page and the
 // install prompt. The files are read from the frontend folder itself, so a
 // broken manifest or a service worker that stores /api/ fails here.
 
-const icons: Record<string, string> = {
-  '/icons/icon-192.svg': icon192,
-  '/icons/icon-512.svg': icon512,
+function readManifestIcon(src: string): Uint8Array {
+  return readFileSync(new URL(`../../public${src}`, import.meta.url))
+}
+
+function pngDimensions(png: Uint8Array): [number, number] {
+  const width = ((png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19]) >>> 0
+  const height = ((png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23]) >>> 0
+  return [width, height]
 }
 
 describe('the manifest', () => {
@@ -34,19 +39,17 @@ describe('the manifest', () => {
     expect(manifest.background_color).toBe('#000000')
   })
 
-  test('every icon it names exists and is the logo SVG', () => {
+  test('every icon it names exists and is a brand PNG at the declared size', () => {
     const listed = manifest.icons as Array<{ src: string; sizes: string; type: string }>
 
     expect(listed.map((icon) => icon.sizes)).toEqual(['192x192', '512x512'])
 
     for (const icon of listed) {
-      expect(icon.type).toBe('image/svg+xml')
+      expect(icon.type).toBe('image/png')
 
-      const svg = icons[icon.src]
-      expect(svg).toBeTruthy()
-      expect(svg).toContain('<svg')
-      expect(svg).toContain('viewBox="0 0 64 64"')
-      expect(svg).toContain('aria-label="The Nations"')
+      const png = readManifestIcon(icon.src)
+      expect(Array.from(png.subarray(0, 4))).toEqual([137, 80, 78, 71])
+      expect(pngDimensions(png)).toEqual(icon.sizes.split('x').map(Number))
     }
   })
 })
@@ -56,7 +59,7 @@ describe('the service worker', () => {
     expect(serviceWorker).toContain("self.addEventListener('install'")
     expect(serviceWorker).toContain("'/offline.html'")
     expect(serviceWorker).toContain("'/offline.css'")
-    expect(serviceWorker).toContain('/icons/icon-192.svg')
+    expect(serviceWorker).toContain('/icons/icon-192.png')
     expect(serviceWorker).toContain('caches.delete')
     expect(serviceWorker).toContain('self.skipWaiting()')
     expect(serviceWorker).toContain('self.clients.claim()')

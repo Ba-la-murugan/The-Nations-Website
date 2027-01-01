@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Copy, ExternalLink, RefreshCw, Shield, Swords } from 'lucide-react'
 import { AppLayout } from '../../components/AppLayout'
+import { InlineClanBadge } from '../../components/BrandIcons'
 import { MembersNotice } from '../../components/gates'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui'
 import { useApi, usePolling } from '../../lib/useApi'
@@ -261,8 +262,13 @@ export function CwlBoardPage() {
                       return (
                         <tr key={`${row.tag}-${row.month}`}>
                           <td>
-                            <strong>{row.name}</strong>
-                            <div className="tag" style={{ fontSize: 'var(--text-label)' }}>{row.tag}</div>
+                            <span className="row" style={{ gap: '8px', alignItems: 'center' }}>
+                              <InlineClanBadge name={row.name} badgeUrl={row.badgeUrl} size={36} />
+                              <span>
+                                <strong>{row.name}</strong>
+                                <div className="tag" style={{ fontSize: 'var(--text-label)' }}>{row.tag}</div>
+                              </span>
+                            </span>
                           </td>
                           <td>
                             {leagueName(row.league)}
